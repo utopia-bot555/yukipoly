@@ -931,7 +931,7 @@ async function humanEvalTrade(offer){
   const f=P[offer.from],to=P[offer.to];
   const share=i=>{const s=SQ[i];if(!s.g)return "";return `<small class="tag">${GROUPS[s.g].n}：${P.map(q=>`${q.n} ${groupCount(s.g,q.i)}`).join("／")} ／全${GROUP_SQ[s.g].length}</small>`};
   const html=`<h2>🤝 ${f.n} → ${to.n}への交渉</h2>${humans().length>1&&!NET?`<p class="tag">${to.n}さんが答えてください</p>`:""}<p>${f.n}が <b>${offer.get.map(i=>SQ[i].n).join("・")}</b> を欲しがっている</p>${offer.get.map(share).join("<br>")}${offer.give.length?`<p>${to.n}がもらう：${offer.give.map(i=>SQ[i].n).join("・")}</p>${offer.give.map(share).join("<br>")}`:""}<p>代わりに：<b>${offer.cash?offer.cash+"万":""}${offer.give.length?(offer.cash?"＋":"")+offer.give.map(i=>SQ[i].n).join("・"):""}${!offer.cash&&!offer.give.length?"なし":""}</b></p>${offer.getCash?`<p>さらに ${to.n}が払う：<b>${offer.getCash}万</b></p>`:""}${offer.get.map(i=>`<!--deed:${i}-->`).join("")}`;
-  const btns=[["t1","受ける","y"]];if(!offer.swap)btns.push(["t2","逆オファー"]);btns.push(["t0","断る"]);
+  const btns=[["t1","受ける","y"],["t2","逆オファー"],["t0","断る"]];
   const a=await choose(to.i,html,btns,"t0");
   if(a==="t1")return true;
   if(a==="t2"){const pre={give:offer.get,get:offer.give,cash:offer.getCash,getCash:offer.cash};
