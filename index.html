@@ -480,6 +480,10 @@ function deedHTML(sq,opts={}){
 }
 function showDeed(i){
   const sq=SQ[i];if(!sq.p||sq.t==="TAX"){return;}
+  if(document.querySelector("#modalRoot .overlay.peeking")){ // 盤を見ている最中：元の画面を残したまま小窓で開く
+    let d=document.getElementById("deedPop");if(!d){d=document.createElement("div");d.id="deedPop";document.body.appendChild(d);}
+    d.innerHTML=`<div class="overlay" style="z-index:50"><div class="modal">${deedHTML(sq)}<div class="row"><button class="y" id="dpX" data-enter>とじる</button></div></div></div>`;
+    d.querySelector("#dpX").onclick=()=>{d.innerHTML="";};return;}
   const me=P[turn],mine=sq.owner===turn&&!me.ai&&!busy&&isLocal(turn)&&(!NET||NET.eng);
   let acts="";
   if(mine){
