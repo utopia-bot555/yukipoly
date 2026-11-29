@@ -391,7 +391,7 @@ function render(){
   const h=document.getElementById("hud");
   const PROPS=["brown","lblue","pink","orange","red","yellow","green","dblue","air","util"].flatMap(g=>GROUP_SQ[g]);
   h.innerHTML=P.map(p=>{const mine=owned(p.i);const hs=mine.reduce((a,s)=>a+(s.h===5?0:s.h),0),ht=mine.filter(s=>s.h===5).length;
-    return `<div class="pc ${p.i===turn?'turn':''} ${p.out?'out':''}"><div class="head" style="background:${p.color}"><span>${p.tok} ${p.n}${p.ai?"":" 👤"}${p.jail?" 🏥":""}${p.ins?" 🛡":""}</span><span class="mn">${p.out?"破産":yen(p.money)}</span></div><div class="body"><div class="hs">🏠 ${hs} 🏨 ${ht}<br><span style="opacity:.7">物件${mine.length}</span>${p.listing?`<br>🏷 ${SQ[p.listing.sq].n} ${p.listing.price}万`:""}<br>${["brown","lblue","pink","orange","red","yellow","green","dblue"].filter(g=>hasMono(g,p.i)).map(g=>`<span title="${GROUPS[g].effd}" style="font-size:10px;background:${GROUPS[g].c};color:#fff;border-radius:3px;padding:0 3px">${GROUPS[g].eff}</span>`).join(" ")}</div><div class="grid">${PROPS.map(i=>{const s=SQ[i];const on=s.owner===p.i;return `<i class="${on?'on':'off'} ${on&&s.mort?'mort':''}" style="background:${GROUPS[s.g].c}" title="${s.n}">${on&&s.h?(s.h===5?"H":s.h):""}</i>`}).join("")}</div></div></div>`}).join("");
+    return `<div class="pc ${p.i===turn?'turn':''} ${p.out?'out':''}" data-pi="${p.i}" ${!p.ai&&!NET?'style="cursor:pointer" title="タップで名前とコマを変える"':''}><div class="head" style="background:${p.color}"><span>${p.tok} ${p.n}${p.ai?"":" 👤"}${p.jail?" 🏥":""}${p.ins?" 🛡":""}</span><span class="mn">${p.out?"破産":yen(p.money)}</span></div><div class="body"><div class="hs">🏠 ${hs} 🏨 ${ht}<br><span style="opacity:.7">物件${mine.length}</span>${p.listing?`<br>🏷 ${SQ[p.listing.sq].n} ${p.listing.price}万`:""}<br>${["brown","lblue","pink","orange","red","yellow","green","dblue"].filter(g=>hasMono(g,p.i)).map(g=>`<span title="${GROUPS[g].effd}" style="font-size:10px;background:${GROUPS[g].c};color:#fff;border-radius:3px;padding:0 3px">${GROUPS[g].eff}</span>`).join(" ")}</div><div class="grid">${PROPS.map(i=>{const s=SQ[i];const on=s.owner===p.i;return `<i class="${on?'on':'off'} ${on&&s.mort?'mort':''}" style="background:${GROUPS[s.g].c}" title="${s.n}">${on&&s.h?(s.h===5?"H":s.h):""}</i>`}).join("")}</div></div></div>`}).join("");
   document.getElementById("tMode").innerHTML=(MODE==="time"?"30分・総資産勝負":"最後の1人まで")+(EV?` <span style="color:var(--y)">📰 ${evLabel()}</span>`:"");
   let s="";
   SQ.forEach(sq=>{if(sq.owner<0)return;const g=geo(sq.i);const col=P[sq.owner].color;
@@ -417,6 +417,14 @@ function render(){
   svg.querySelector("#dyn").innerHTML=s;
   camera();netDirty();
 }
+document.getElementById("hud").addEventListener("click",e=>{const el=e.target.closest("[data-pi]");if(!el||NET||over)return;const pi=+el.dataset.pi;if(!P[pi]||P[pi].ai)return;
+  const m=document.getElementById("modalRoot");if(!m.hidden&&m.innerHTML)return;editPlayer(pi);});
+function editPlayer(pi){const q=P[pi];let tok=q.tok;
+  const draw=()=>modal(`<h2>✏️ 名前とコマ</h2><div class="setup">👤 <input id="epN" value="${esc(q.n)}" maxlength="8"></div><div class="tokpick">${TOKENS.map(t=>`<button data-t="${t}" class="${tok===t?'on':''}" ${P.some(o=>o!==q&&o.tok===t)?"disabled":""}>${t}</button>`).join("")}</div><div class="row"><button class="y" id="epOk" data-enter>決定</button><button id="epX">やめる</button></div>`,()=>{
+    const m=document.getElementById("modalRoot");m.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{q._draft=document.getElementById("epN").value;tok=b.dataset.t;draw();if(q._draft!==undefined)document.getElementById("epN").value=q._draft;});
+    document.getElementById("epX").onclick=()=>{delete q._draft;closeModal();};
+    document.getElementById("epOk").onclick=()=>{const v=(document.getElementById("epN").value||"").replace(/[<>&"'`]/g,"").trim().slice(0,8);if(v)q.n=v;q.tok=tok;delete q._draft;closeModal();render();saveGame();};});
+  draw();}
 function camera(){
   if(!zoom){svg.setAttribute("viewBox",`0 0 ${B} ${B}`);document.getElementById("zoomBtn").textContent="拡大";return;}
   const [cx,cy]=center(P[turn].pos);const w=620;const x=Math.max(0,Math.min(B-w,cx-w/2)),y=Math.max(0,Math.min(B-w,cy-w/2));
@@ -457,7 +465,7 @@ function cardReveal(kind,text,auto){
     setTimeout(()=>{const el=document.getElementById("c3d");if(el){el.classList.add("flip");sfx("flip");}},500);
     let fin=false;const done=()=>{if(fin)return;fin=true;if(document.getElementById("c3d"))closeModal();res();};
     document.getElementById("cOk").onclick=done;
-    if(auto)setTimeout(done,2600);
+    if(auto)setTimeout(done,6500);
   });
 }
 async function diceAnim(d1,d2){
