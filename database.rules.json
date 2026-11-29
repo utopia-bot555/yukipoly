@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        "peers": {
+          "$peer": {
+            ".write": "auth != null",
+            ".validate": "!newData.exists() || (newData.child('p').isString() && newData.child('p').val().length < 2000)"
+          }
+        },
+        "ev": {
+          "$e": {
+            ".write": "auth != null",
+            ".validate": "!newData.exists() || (newData.child('tp').isString() && newData.child('d').isString() && newData.child('d').val().length < 8000)"
+          }
+        }
+      }
+    },
+    "store": {
+      "games": {
+        "$code": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          ".validate": "newData.child('s').isString() && newData.child('s').val().length < 30000"
+        }
+      }
+    }
+  }
+}
