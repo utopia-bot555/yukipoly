@@ -320,11 +320,11 @@ const EVENTS=[
 ];
 let EV=null;
 // ===================== 年齢（インフレ）・エリア特典・タグ =====================
-const AGE=[{n:"20代",rent:1,build:1,fee:1},{n:"30代",rent:1.5,build:1.5,fee:2},{n:"40代",rent:2,build:2,fee:3}];
+const AGE=[{n:"20代",rent:1,build:1,fee:1},{n:"30代",rent:1.25,build:1.25,fee:1.25},{n:"40代",rent:1.5,build:1.5,fee:1.5}];
 function ageIdx(){if(!P)return 0;if(MODE==="time")return Math.min(2,Math.floor(Math.max(0,Date.now()-startAt)/(10*60*1000)));
   const mx=Math.max(0,...P.filter(q=>!q.out).map(q=>q.laps||0));return Math.min(2,Math.floor(mx/10));}
 const ageM=()=>AGE[ageIdx()];const ageN=()=>ageIdx()+1;
-function jailFee(){return 50*ageM().fee;}
+function jailFee(){return Math.round(50*ageM().fee/10)*10;}
 let LASTAGE=0,STALL=0,LASTMONO=0,BOMBI=null;
 const EFF_DEF={hide:{n:"隠れ家",d:"独占家賃が5倍（普通は2倍）"},yatai:{n:"屋台の売上",d:"自分の番が来るたび、この色の家1軒につき＋10万（5つ星ホテルは＋50万）"},
   salary:{n:"近場",d:"帰国の給料＋100万"},slow:{n:"ゆっくり旅",d:"1周1回、サイコロ1個で振れる"},infl:{n:"インフルエンサー",d:"イベントを3枚から選べる（1周1回）"},
@@ -509,7 +509,7 @@ function render(){
     SQ.forEach(sq=>{const [cx,cy]=center(sq.i);let a="",b="",c="",col="#fff";
       if(sq.t==="P"||sq.t==="A"||sq.t==="U"){const own=sq.owner>=0;const rr=own?Math.round(rentOf(sq,7)*evRentMult(sq)):Math.round((sq.t==="P"?sq.r[0]:sq.t==="A"?50:28)*ageM().rent);
         a=own?P[sq.owner].n:"空き "+priceOf(sq)+"万";b=fx(rr)+(sq.h===5?"🏨":sq.h?"★"+sq.h:"");c=(sq.tags||[]).map(t=>[...TAGN[t]][0]).join("")+(sq.star?"⭐":"")+(sq.mort?"🔒":"");col=own?P[sq.owner].color:"#cfd8e3";}
-      else if(sq.t==="TAX"){a=sq.n;b="−"+sq.p*ageM().fee+"万";}
+      else if(sq.t==="TAX"){a=sq.n;b="−"+Math.round(sq.p*ageM().fee/10)*10+"万";}
       else if(sq.t==="JAIL"){a="病院";b="退院"+jailFee()+"万";}
       else if(sq.t==="GOJAIL"){a="生牡蠣";b="→病院";}
       else if(sq.t==="GO"){a="帰国";b="+200万";}
@@ -747,7 +747,7 @@ function toJail(p){p.pos=10;p.jail=1;doubles=0;render();sfx("jail");}
 async function land(p,dice,mult=1){
   const sq=SQ[p.pos],h=!p.ai;
   if(sq.t==="GOJAIL"){await say(`🦪 ${who(p.i)}、生牡蠣食べ放題… 当たった！ 病院へ`,{wait:true});toJail(p);return;}
-  if(sq.t==="TAX"){const t=sq.p*ageM().fee;await say(`💸 ${who(p.i)}：${sq.n} −${t}万${ageIdx()?`（${ageM().n}料金）`:""}`,{wait:h,ms:900});await pay(p,t);return;}
+  if(sq.t==="TAX"){const t=Math.round(sq.p*ageM().fee/10)*10;await say(`💸 ${who(p.i)}：${sq.n} −${t}万${ageIdx()?`（${ageM().n}料金）`:""}`,{wait:h,ms:900});await pay(p,t);return;}
   if(sq.t==="FREE"){await say(`🛏 ${who(p.i)}：何もしない日。ゆきの旅の流儀`,{wait:false,ms:900});return;}
   if(sq.t==="EV"){await fireEvent(p);return;}
   if(sq.t==="MS"){let e=pick([["バイマイルでファースト確定！",120],["ステータスマッチ成功",60],["ポイント移行ボーナス",30],["マイルが失効…",-120],["改悪でマイル価値ダウン",-60],["特典枠が取れずキャンセル料",-30]]);e=[e[0],Math.round(e[1]*ageM().rent)];
