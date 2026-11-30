@@ -124,7 +124,7 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .overlay.peeking .modal{display:none}
 .overlay.peeking .peekback{display:block;pointer-events:auto}
 .modal p{margin:6px 0;line-height:1.6;font-size:13px}
-.deed{border:2px solid var(--ink);border-radius:8px;overflow:hidden;margin-bottom:8px;background:#fff}
+.deed{border:2px solid var(--ink);border-radius:8px;overflow:hidden;margin-bottom:8px;background:#fff;color:#222}
 .deed .band{padding:8px 10px;color:#fff;font-family:var(--display);font-weight:900;font-size:17px;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .deed .band.light{color:#222;text-shadow:none}
 .deed .photo{aspect-ratio:3/1.6;background:#ddd;overflow:hidden;max-width:100%}
@@ -174,7 +174,7 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 
 <div class="game">
   <div class="cmd" id="cmd"></div>
-  <div class="boardwrap"><svg id="board" viewBox="0 0 1200 1200" aria-label="ゆきポリーの盤"></svg><div class="mapbtn"><button id="zoomBtn">拡大</button></div><button class="bigroll" id="bigRoll" hidden>🎲</button></div>
+  <div class="boardwrap"><svg id="board" viewBox="0 0 1200 1200" aria-label="ゆきポリーの盤"></svg><div class="mapbtn"><button id="xrayBtn" title="レントゲン：特典・タグ・家賃を重ねて見る">🩻</button> <button id="zoomBtn">拡大</button></div><button class="bigroll" id="bigRoll" hidden>🎲</button></div>
   <div class="win" id="win"><span id="winText">…</span><span class="nx">▼ タップ</span></div>
   <div class="panel"><div class="top"><span id="tMode">—</span><span><span id="tClock">—</span> <button class="snd" id="sndBtn">🔊 音</button></span></div><div class="hud" id="hud"></div></div>
 </div>
@@ -248,24 +248,21 @@ const SIDE_N=["アジア","中東・東欧","リゾート","ヨーロッパ"];
 const sideOf=i=>Math.floor(i/10);
 // good=映えの対象。apply(ctx) は即時効果、state は1周つづく効果
 const EVENTS=[
- {k:"世界",n:"物価高騰",d:"1周のあいだ、全部の家賃が1.5倍",good:true,state:{rentMult:1.5,where:()=>true}},
- {k:"世界",n:"恐慌",d:"全員の現金が1割減る。1周のあいだ、競売の開始値が半額",good:false,apply:()=>P.forEach(q=>{if(!q.out)q.money-=Math.floor(Math.max(q.money,0)*0.1);}),state:{auctionHalf:true}},
+ {k:"世界",n:"物価高騰",d:"3周のあいだ、全部の家賃が1.5倍",good:true,state:{rentMult:1.5,where:()=>true}},
+ {k:"世界",n:"世界恐慌",d:"全員の現金が2割減る。3周のあいだ、競売の開始値が半額",good:false,apply:()=>P.forEach(q=>{if(!q.out)q.money-=Math.floor(Math.max(q.money,0)*0.2);}),state:{auctionHalf:true}},
  {k:"世界",n:"ワールドカップ",d:"開催地にみんな集合！ 持ち主に基礎家賃の3倍（まだ誰の街でもなければ全員に観戦ボーナス＋50万）",good:true,apply:async()=>{const owned_=SQ.filter(s=>s.t==="P"&&s.owner>=0&&!s.mort&&!P[s.owner].out);
    if(!owned_.length){await say(`⚽ まだどの街も持ち主がいない… 全員に観戦ボーナス ＋50万`,{wait:true});P.forEach(q=>{if(!q.out)q.money+=50;});sfx("coin");render();return;}
    const c=pick(owned_);await say(`⚽ 開催地は <b>${c.n}</b>！ 全員集合`,{wait:true});for(const q of alive()){q.pos=c.i;}render();
-   const o=P[c.owner];const fee=Math.round(c.r[0]*3*(hasMono("green",o.i)?1.5:1));
+   const o=P[c.owner];const fee=Math.round(c.r[0]*3*ageM().rent);
    for(const q of alive()){if(q.i!==o.i){await payTo(q,o,fee);}}await say(`${who(o.i)}が 1人 ${fee}万ずつ（基礎家賃×3）受け取った`,{wait:true});}},
- {k:"世界",n:"戦争勃発",d:"1色が封鎖。1周のあいだ家賃半額・建てられない",good:false,pickColor:true,state:{block:true}},
- {k:"大陸",n:"旅行ブーム",d:"この大陸の家賃が1周2倍",good:true,pickSide:true,state:{rentMult:2}},
- {k:"大陸",n:"航空スト",d:"1周のあいだ、航空会社の使用料ゼロ",good:false,state:{airZero:true}},
- {k:"大陸",n:"砂嵐",d:"この大陸に止まった人は1回休み（1周）",good:false,pickSide:true,state:{skipOnLand:true}},
- {k:"テーマ",n:"ミシュラン発表",d:"⭐ミシュランの家賃が1周2倍",good:true,color:"dblue",state:{rentMult:2}},
- {k:"テーマ",n:"屋台フェス",d:"全員に＋50万（🍜屋台グルメの持ち主は＋100万）",good:true,apply:()=>P.forEach(q=>{if(!q.out){let a=50;if(groupCount("lblue",q.i)>0)a=100;if(hasMono("green",q.i))a*=2;q.money+=a;}})},
+ {k:"世界",n:"戦争勃発",d:"1色が封鎖。3周のあいだ家賃半額・建てられない",good:false,pickColor:true,state:{block:true}},
+ {k:"大陸",n:"旅行ブーム",d:"この大陸の家賃が3周2倍",good:true,pickSide:true,state:{rentMult:2}},
+ {k:"大陸",n:"航空スト",d:"3周のあいだ、航空会社の使用料ゼロ",good:false,state:{airZero:true}},
+ {k:"大陸",n:"砂嵐",d:"この大陸に止まった人は1回休み（3周）",good:false,pickSide:true,state:{skipOnLand:true}},
+ {k:"テーマ",n:"ミシュラン発表",d:"⭐ミシュランの家賃が3周2倍",good:true,color:"dblue",state:{rentMult:2}},
+ {k:"テーマ",n:"屋台フェス",d:"全員に＋50万（🍜屋台グルメの持ち主は＋100万）",good:true,apply:()=>P.forEach(q=>{if(!q.out){let a=50;if(groupCount("lblue",q.i)>0)a=100;q.money+=a;}})},
  {k:"テーマ",n:"遺跡発見",d:"🏛歴史遺産の価格が＋50万（ずっと）",good:true,apply:()=>GROUP_SQ.orange.forEach(i=>{SQ[i].p+=50;})},
- {k:"テーマ",n:"台風",d:"🌊リゾートは1周、家賃半額・建てられない",good:false,color:"yellow",state:{block:true}},
- {k:"地形",n:"火山噴火",d:"島の街は1周、家賃半額",good:false,terr:"島",state:{block:true}},
- {k:"地形",n:"サメ出没",d:"海沿いの街に止まると30万の救急代（1周）",good:false,terr:"海",state:{landFee:30}},
- {k:"地形",n:"大雪",d:"山の街の家賃が1周2倍（スキー客）",good:true,terr:"山",state:{rentMult:2}},
+ {k:"テーマ",n:"台風",d:"🌊リゾートは3周、家賃半額・建てられない",good:false,color:"yellow",state:{block:true}},
  {k:"世界",n:"物々交換フェス",d:"全員、右どなりへ物件を1つランダムに渡す（色がそろっていない街と航空会社だけ）",good:true,apply:async()=>{
    const al=ORDER.map(i=>P[i]).filter(q=>!q.out);if(al.length<2)return;
    const ok=q=>owned(q.i).filter(s=>s.h===0&&((s.t==="P"&&!hasMono(s.g,q.i))||s.t==="A"));
@@ -294,32 +291,86 @@ const EVENTS=[
    await say(`⭐ <b>${t.n}</b>がミシュランを獲得！ 家賃がずっと1.5倍${t.owner>=0?`（持ち主：${P[t.owner].n}）`:""}`,{wait:true});}},
  {k:"世界",n:"ゆきの貸し切りツアー",d:"全員、引いた人のマスに集合（入院中の人はそのまま）",good:true,apply:async(p)=>{
    alive().forEach(q=>{if(!q.jail)q.pos=p.pos;});render();await say(`🎟 ゆきの貸し切りツアー！ 全員 ${who(p.i)}のところに集合`,{wait:true});}},
+ {k:"タグ",n:"ビーチ解禁",d:"🏝島の街の家賃が3周2倍",good:true,tag:"島",state:{rentMult:2}},
+ {k:"タグ",n:"台風",d:"🏝島の街は3周、家賃半額・建てられない",good:false,tag:"島",state:{block:true}},
+ {k:"タグ",n:"透明度最高",d:"🌊海の街の家賃が3周2倍",good:true,tag:"海",state:{rentMult:2}},
+ {k:"タグ",n:"サメ出没",d:"🌊海の街に止まると救急代 30万×年齢（3周）",good:false,tag:"海",state:{landFee:30}},
+ {k:"タグ",n:"大雪でスキー客",d:"⛰山の街の家賃が3周2倍",good:true,tag:"山",state:{rentMult:2}},
+ {k:"タグ",n:"落石で通行止め",d:"⛰山の街は3周、家賃なし",good:false,tag:"山",state:{rentZero:true}},
+ {k:"タグ",n:"世界遺産ツアー",d:"🏛歴史の街の家賃が3周2倍",good:true,tag:"歴史",state:{rentMult:2}},
+ {k:"タグ",n:"修復工事",d:"🏛歴史の街は3周、家賃半額・建てられない",good:false,tag:"歴史",state:{block:true}},
+ {k:"タグ",n:"夜景ブーム",d:"🌃都会の街の家賃が3周2倍",good:true,tag:"都会",state:{rentMult:2}},
+ {k:"タグ",n:"大停電",d:"🌃都会の街は3周、家賃半額",good:false,tag:"都会",state:{block:true}},
+ {k:"タグ",n:"グルメ番組で紹介",d:"🍜美食の街の家賃が3周2倍",good:true,tag:"美食",state:{rentMult:2}},
+ {k:"タグ",n:"食中毒",d:"🍜美食の街に止まると治療費 50万×年齢（3周）",good:false,tag:"美食",state:{landFee:50}},
+ {k:"タグ",n:"インスタでバズ",d:"📸映えの街の家賃が3周2倍",good:true,tag:"映え",state:{rentMult:2}},
+ {k:"タグ",n:"撮影禁止令",d:"📸映えの街は3周、家賃半額",good:false,tag:"映え",state:{block:true}},
+ {k:"タグ",n:"円安で旅行客殺到",d:"💰激安の街の家賃が3周2倍",good:true,tag:"激安",state:{rentMult:2}},
+ {k:"タグ",n:"安すぎて客層が荒れる",d:"💰激安の街は3周、家賃半額",good:false,tag:"激安",state:{block:true}},
+ {k:"タグ",n:"円高セール",d:"💎物価高いの街の家賃が3周2倍",good:true,tag:"物価高い",state:{rentMult:2}},
+ {k:"タグ",n:"円安で誰も来ない",d:"💎物価高いの街は3周、家賃半額",good:false,tag:"物価高い",state:{block:true}},
+ {k:"世界",n:"修繕費の請求",d:"家1軒につき30万、5つ星ホテル1軒につき100万払う",good:false,apply:async()=>{
+   for(const q of alive()){const a=owned(q.i).reduce((t,s)=>t+(s.h===5?100:s.h*30),0);if(a>0){await say(`🔧 ${who(q.i)}：修繕費 −${a}万`,{wait:false,ms:700});await pay(q,a);}}
+   await say(`🔧 修繕費の請求が来た（家30万・ホテル100万）`,{wait:true});render();}},
+ {k:"運",n:"ぼったくりガイド",d:"総資産1位にとり憑く。3手番のあいだ、その人の番が来るたびに現金の1割を持っていく",good:false,apply:async()=>{
+   const top=alive().slice().sort((a,b)=>assets(b)-assets(a))[0];BOMBI={pi:top.i,left:3};render();
+   await say(`👺 ぼったくりガイドが ${who(top.i)}にとり憑いた！（3手番）`,{wait:true});}},
+ {k:"テーマ",n:"特典シャッフル",d:"エリア特典が色のあいだで入れ替わる（この試合のあいだずっと）",good:true,apply:async()=>{
+   shuffleEff();render();await say(`🔀 エリア特典がシャッフルされた！ 🩻レントゲンで確認`,{wait:true});}},
 ];
-let EV=null; // {ev, left, side, color, terr}
+let EV=null;
+// ===================== 年齢（インフレ）・エリア特典・タグ =====================
+const AGE=[{n:"20代",rent:1,build:1,fee:1},{n:"30代",rent:1.5,build:1.5,fee:2},{n:"40代",rent:2,build:2,fee:3}];
+function ageIdx(){if(!P)return 0;if(MODE==="time")return Math.min(2,Math.floor(Math.max(0,Date.now()-startAt)/(10*60*1000)));
+  const mx=Math.max(0,...P.filter(q=>!q.out).map(q=>q.laps||0));return Math.min(2,Math.floor(mx/10));}
+const ageM=()=>AGE[ageIdx()];const ageN=()=>ageIdx()+1;
+function jailFee(){return 50*ageM().fee;}
+let LASTAGE=0,STALL=0,LASTMONO=0,BOMBI=null;
+const EFF_DEF={hide:{n:"隠れ家",d:"独占家賃が5倍（普通は2倍）"},yatai:{n:"屋台の売上",d:"自分の番が来るたび、この色の家1軒につき＋10万（5つ星ホテルは＋50万）"},
+  salary:{n:"近場",d:"帰国の給料＋100万"},slow:{n:"ゆっくり旅",d:"1周1回、サイコロ1個で振れる"},infl:{n:"インフルエンサー",d:"イベントを3枚から選べる（1周1回）"},
+  air:{n:"マイル修行",d:"航空会社の使用料がタダ"},reroll:{n:"撮り直し",d:"1周1回、サイコロを振り直せる"},arch:{n:"建築家",d:"帰国を通るたび、この色に家を1段階無料で建てる"}};
+const EFF_BASE={hide:"brown",yatai:"lblue",salary:"pink",slow:"orange",infl:"red",air:"yellow",reroll:"green",arch:"dblue"};
+let EFFC={...EFF_BASE};
+function hasEff(id,pi){return pi>=0&&!!EFFC[id]&&hasMono(EFFC[id],pi);}
+function effOf(g){const id=Object.keys(EFFC).find(k=>EFFC[k]===g);return id?{id,...EFF_DEF[id]}:null;}
+function shuffleEff(){const cols=shuffle(Object.values(EFF_BASE).slice());Object.keys(EFF_BASE).forEach((k,i)=>EFFC[k]=cols[i]);}
+function monoMult(s){return EFFC.hide===s.g?5:2;}
+const TAGN={島:"🏝島",海:"🌊海",山:"⛰山",歴史:"🏛歴史",都会:"🌃都会",美食:"🍜美食",映え:"📸映え",激安:"💰激安",物価高い:"💎物価高い",ぼったくり:"💸ぼったくり",腹こわす:"🦪腹こわす",ビール:"🍺ビール",人生:"✨人生変わった"};
+const TAGS={"セブ島":["島","激安","腹こわす"],"フーコック":["島","海"],"バンコク":["美食","激安"],"クアラルンプール":["美食","都会"],"釜山":["美食","海"],
+  "ソウル":["都会","美食"],"香港":["美食","都会","人生"],"ドバイ":["都会","映え","物価高い"],"カイロ":["歴史","激安","ぼったくり"],"カッパドキア":["山","映え"],
+  "アンマン":["山","歴史"],"プラハ":["歴史","激安","ビール"],"ブダペスト":["歴史","都会"],"ウィーン":["歴史","都会"],"プーケット":["島","海","激安"],
+  "シャルムエルシェイク":["海","映え"],"バリ島":["島","海","山"],"サントリーニ":["島","映え","物価高い"],"ドゥブロブニク":["海","歴史"],
+  "アマルフィ":["海","美食","物価高い","人生"],"パリ":["美食","物価高い"],"ニューヨーク":["都会","物価高い"]};
+SQ.forEach(x=>{x.tags=TAGS[x.n]||[];});
+const tagLine=s=>(s.tags||[]).map(t=>TAGN[t]).join(" ");
+ // {ev, left, side, color, terr}
 function evApplies(s){if(!EV)return false;const e=EV.ev;
   if(e.color&&s.g!==e.color)return false;if(EV.color&&s.g!==EV.color)return false;
   if(EV.side!==undefined&&sideOf(s.i)!==EV.side)return false;
-  if(e.terr&&!(s.terr||[]).includes(e.terr))return false;
+  if(e.tag&&!(s.tags||[]).includes(e.tag))return false;
   if(e.state&&e.state.where)return e.state.where(s);
-  return !!(e.color||EV.color||EV.side!==undefined||e.terr);}
+  return !!(e.color||EV.color||EV.side!==undefined||e.tag);}
 function evRentMult(s){if(!EV||!EV.ev.state)return 1;const st=EV.ev.state;
   if(st.airZero&&s.t==="A")return 0;
   if(!evApplies(s))return 1;
   if(st.block)return 0.5;
-  if(st.rentMult){let m=st.rentMult;if(s.owner>=0&&hasMono("green",s.owner))m=1+(m-1)*2;return m;}
+  if(st.rentZero)return 0;
+  if(st.rentMult)return st.rentMult;
   return 1;}
 function evBlocked(s){return !!(EV&&EV.ev.state&&EV.ev.state.block&&evApplies(s));}
-function evLabel(){if(!EV)return "";const e=EV.ev;let w="";if(EV.side!==undefined)w=SIDE_N[EV.side]+"：";if(EV.color)w=GROUPS[EV.color].n+"：";return `${w}${e.n}（あと${EV.left}手番）`;}
+function evLabel(){if(!EV)return "";const e=EV.ev;let w=e.tag?TAGN[e.tag]+"：":"";if(EV.side!==undefined)w=SIDE_N[EV.side]+"：";if(EV.color)w=GROUPS[EV.color].n+"：";return `${w}${e.n}（あと${Math.max(1,Math.ceil((EV.left-1)/Math.max(1,alive().length)))}周）`;}
 async function fireEvent(p){
-  const h=!p.ai;let cands=shuffle([...EVENTS]).slice(0,3);let e;
-  if(hasMono("red",p.i)&&!p.infUsed){p.infUsed=true;
+  const h=!p.ai;const kinds=shuffle([...new Set(EVENTS.map(x=>x.k))]);const cands=[];
+  for(let t=0;cands.length<3&&t<30;t++){const k=kinds[t%kinds.length];const c=pick(EVENTS.filter(x=>x.k===k&&!cands.includes(x)));if(c)cands.push(c);}
+  let e;
+  if(hasEff("infl",p.i)&&!p.infUsed){p.infUsed=true;
     if(h){e=await new Promise(res=>modal(`<h2>🍺 インフルエンサー</h2><p>イベントを選べる（1周1回）</p><div class="list">${cands.map((c,k)=>`<button data-k="${k}">${c.n}<small>${c.d}</small></button>`).join("")}</div>`,()=>document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{closeModal();res(cands[+b.dataset.k]);})));}
     else{e=cands.find(c=>c.good)||cands[0];await say(`${who(p.i)}：インフルエンサーでイベントを選んだ`,{wait:false,ms:700});}
   } else e=cands[0];
-  const ctx={ev:e,left:4};
+  const ctx={ev:e,left:alive().length*3+1}; // 引いた本人の番が4回目に来るまで（3周）
   if(e.pickSide)ctx.side=sideOf(p.pos);
   if(e.pickColor){ctx.color=pick(["brown","lblue","pink","orange","red","yellow","green","dblue"]);}
-  let title=e.n;if(ctx.side!==undefined)title=SIDE_N[ctx.side]+"で "+e.n;if(ctx.color)title=GROUPS[ctx.color].n+"で "+e.n;
+  let title=e.n;if(e.tag)title=TAGN[e.tag]+"で "+e.n;if(ctx.side!==undefined)title=SIDE_N[ctx.side]+"で "+e.n;if(ctx.color)title=GROUPS[ctx.color].n+"で "+e.n;
   say(`${who(p.i)}：📰 ${title}`,{wait:false,ms:1});
   await cardReveal("EV",`<b>${title}</b><br><span style="font-size:14px;font-weight:500">${e.d}</span>`,!!NET&&!isLocal(p.i));
   if(e.apply)await e.apply(p);
@@ -338,9 +389,10 @@ const groupCount=(g,pi)=>GROUP_SQ[g].filter(i=>SQ[i].owner===pi).length;
 const hasMono=(g,pi)=>groupCount(g,pi)===GROUP_SQ[g].length;
 function rentOf(s,dice){
   if(s.mort||s.owner<0)return 0;
-  if(s.t==="P"){const st=s.star?1.5:1;if(s.h>0)return Math.round(s.r[s.h]*st);return Math.round((hasMono(s.g,s.owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0])*st);}
-  if(s.t==="A"){const n=groupCount("air",s.owner);return [25,50,100,200][n-1];}
-  if(s.t==="U"){const n=groupCount("util",s.owner);return dice*(n===2?10:4);}
+  const am=ageM().rent;
+  if(s.t==="P"){const st=s.star?1.5:1;if(s.h>0)return Math.round(s.r[s.h]*st*am);return Math.round((hasMono(s.g,s.owner)?s.r[0]*monoMult(s):s.r[0])*st*am);}
+  if(s.t==="A"){const n=groupCount("air",s.owner);return Math.round([50,100,200,400][n-1]*am);}
+  if(s.t==="U"){const n=groupCount("util",s.owner);return Math.round(dice*(n===2?10:4)*am);}
   return 0;
 }
 function assets(p){return p.money+owned(p.i).reduce((a,s)=>a+(s.mort?s.p/2:s.p)+s.h*s.hc,0);}
@@ -352,7 +404,7 @@ const BANK={houses:32,hotels:12};
 function housesUsed(){return SQ.reduce((a,s)=>a+(s.h===5?0:s.h),0);}function hotelsUsed(){return SQ.filter(s=>s.h===5).length;}
 function bankHouses(){return BANK.houses-housesUsed();}function bankHotels(){return BANK.hotels-hotelsUsed();}
 function canAddHouse(s){return s.h<4?bankHouses()>0:bankHotels()>0;}
-function hc(s){return s.g==="lblue"&&hasMono("lblue",s.owner)?Math.round(s.hc*0.8):s.hc;}
+function hc(s){return Math.round(s.hc*ageM().build);}
 const TOKENS=["✈️","🧳","🎒","👜","🗿","🍜","🌴","📸","🛶","🐘","🦀","🍺"];
 const CPU_POOL=[{n:"ゆき",tok:"🌴"},{n:"つばさ",tok:"🗿"},{n:"いちか",tok:"📸"},{n:"えりか",tok:"👜"},{n:"るな",tok:"🎒"},{n:"かな",tok:"🧳"}];
 const PERS=[null,
@@ -365,7 +417,7 @@ const PERS=[null,
   {name:"建築王",reserve:150,greed:1.1,build:1,cover:0.4,noise:0.1,trade:0.6,list:[1.1,1.3],depth:2,say:"建てるお金が減るのはイヤ"},
   {name:"気まぐれ",reserve:250,greed:1.1,build:0.8,cover:0.5,noise:0.6,trade:0.5,list:[0.8,2.0],depth:1,say:"今日はそういう気分じゃない"}];
 let lastHuman=0;
-function newGame(mode,humans,ncpu){
+function newGame(mode,humans,ncpu,effRand){
   humans=humans||[{n:"あなた",tok:"✈️"}];if(ncpu===undefined)ncpu=3;
   MODE=mode;startAt=Date.now();turn=0;doubles=0;over=false;
   const usedT=new Set(humans.map(x=>x.tok));const hn=new Set(humans.map(x=>x.n));const pers=shuffle(PERS.slice(1));
@@ -374,7 +426,7 @@ function newGame(mode,humans,ncpu){
   P=seats.map((x,i)=>({i,n:x.n,tok:x.tok,ai:x.ai,color:`var(--p${i})`,pos:0,money:1500,jail:0,ins:0,out:false,pers:x.pers,laps:0,slowUsed:false,infUsed:false,listing:null,listCool:0}));
   ORDER=P.map(p=>p.i);lastHuman=0;
   SQ.forEach(s=>{s.owner=-1;s.h=0;s.mort=false;s.star=false;s.unsold=0;if(s.p0)s.p=s.p0;});
-  EV=null;
+  EV=null;BOMBI=null;STALL=0;LASTMONO=0;LASTAGE=0;EFFC={...EFF_BASE};if(effRand)shuffleEff();
 }
 function alive(){return P.filter(p=>!p.out);}
 
@@ -428,7 +480,7 @@ function render(){
   const h=document.getElementById("hud");
   const PROPS=["brown","lblue","pink","orange","red","yellow","green","dblue","air","util"].flatMap(g=>GROUP_SQ[g]);
   h.innerHTML=P.map(p=>{const mine=owned(p.i);const hs=mine.reduce((a,s)=>a+(s.h===5?0:s.h),0),ht=mine.filter(s=>s.h===5).length;
-    return `<div class="pc ${p.i===turn?'turn':''} ${p.out?'out':''}" data-pi="${p.i}" ${!p.ai&&!NET?'style="cursor:pointer" title="タップで名前とコマを変える"':''}><div class="head" style="background:${p.color}"><span>${p.tok} ${p.n}${p.ai?"":" 👤"}${p.jail?" 🏥":""}${p.ins?" 🛡":""}</span><span class="mn">${p.out?"破産":yen(p.money)}</span></div><div class="body"><div class="hs">🏠 ${hs} 🏨 ${ht}<br><span style="opacity:.7">物件${mine.length}</span>${p.listing?`<br>🏷 ${SQ[p.listing.sq].n} ${p.listing.price}万`:""}<br>${["brown","lblue","pink","orange","red","yellow","green","dblue"].filter(g=>hasMono(g,p.i)).map(g=>`<span title="${GROUPS[g].effd}" style="font-size:10px;background:${GROUPS[g].c};color:#fff;border-radius:3px;padding:0 3px">${GROUPS[g].eff}</span>`).join(" ")}</div><div class="grid">${PROPS.map(i=>{const s=SQ[i];const on=s.owner===p.i;return `<i class="${on?'on':'off'} ${on&&s.mort?'mort':''}" style="background:${GROUPS[s.g].c}" title="${s.n}">${on&&s.h?(s.h===5?"H":s.h):""}</i>`}).join("")}</div></div></div>`}).join("");
+    return `<div class="pc ${p.i===turn?'turn':''} ${p.out?'out':''}" data-pi="${p.i}" ${!p.ai&&!NET?'style="cursor:pointer" title="タップで名前とコマを変える"':''}><div class="head" style="background:${p.color}"><span>${p.tok} ${p.n}${p.ai?"":" 👤"}${p.jail?" 🏥":""}${BOMBI&&BOMBI.pi===p.i?" 👺":""}${p.skip?" 💤":""}${p.ins?" 🛡":""}</span><span class="mn">${p.out?"破産":yen(p.money)}</span></div><div class="body"><div class="hs">🏠 ${hs} 🏨 ${ht}<br><span style="opacity:.7">物件${mine.length}</span>${p.listing?`<br>🏷 ${SQ[p.listing.sq].n} ${p.listing.price}万`:""}<br>${["brown","lblue","pink","orange","red","yellow","green","dblue"].filter(g=>hasMono(g,p.i)).map(g=>`<span title="${effOf(g).d}" style="font-size:10px;background:${GROUPS[g].c};color:#fff;border-radius:3px;padding:0 3px">${effOf(g).n}</span>`).join(" ")}</div><div class="grid">${PROPS.map(i=>{const s=SQ[i];const on=s.owner===p.i;return `<i class="${on?'on':'off'} ${on&&s.mort?'mort':''}" style="background:${GROUPS[s.g].c}" title="${s.n}">${on&&s.h?(s.h===5?"H":s.h):""}</i>`}).join("")}</div></div></div>`}).join("");
   document.getElementById("tMode").innerHTML=(MODE==="time"?"30分・総資産勝負":"最後の1人まで")+(EV?` <span style="color:var(--y)">📰 ${evLabel()}</span>`:"");
   let s="";
   SQ.forEach(sq=>{if(sq.owner<0)return;const g=geo(sq.i);const col=P[sq.owner].color;
@@ -452,6 +504,25 @@ function render(){
     const base=g.side===0?[0,g.h/2-36]:g.side===2?[0,-g.h/2+36]:g.side===1?[-g.w/2+36,0]:[g.w/2-36,0];
     ps.forEach((p,k)=>{const off=(k-(ps.length-1)/2)*44;const x=cx+base[0]+(vert?0:off),y=cy+base[1]+(vert?off:0);
       s+=`<g pointer-events="none"><circle cx="${x}" cy="${y+3}" r="24" fill="rgba(0,0,0,.25)"/><circle cx="${x}" cy="${y}" r="24" fill="#fff" stroke="${p.color}" stroke-width="6"/><text x="${x}" y="${y+9}" text-anchor="middle" font-size="26">${p.tok}</text></g>`;});});
+  if(XRAY){const B2=B/2;const fx=v=>v.toLocaleString("ja-JP")+"万";
+    s+=`<rect x="0" y="0" width="${B}" height="${B}" fill="rgba(8,12,22,.9)" pointer-events="none"/>`;
+    SQ.forEach(sq=>{const [cx,cy]=center(sq.i);let a="",b="",c="",col="#fff";
+      if(sq.t==="P"||sq.t==="A"||sq.t==="U"){const own=sq.owner>=0;const rr=own?Math.round(rentOf(sq,7)*evRentMult(sq)):Math.round((sq.t==="P"?sq.r[0]:sq.t==="A"?50:28)*ageM().rent);
+        a=own?P[sq.owner].n:"空き "+priceOf(sq)+"万";b=fx(rr)+(sq.h===5?"🏨":sq.h?"★"+sq.h:"");c=(sq.tags||[]).map(t=>[...TAGN[t]][0]).join("")+(sq.star?"⭐":"")+(sq.mort?"🔒":"");col=own?P[sq.owner].color:"#cfd8e3";}
+      else if(sq.t==="TAX"){a=sq.n;b="−"+sq.p*ageM().fee+"万";}
+      else if(sq.t==="JAIL"){a="病院";b="退院"+jailFee()+"万";}
+      else if(sq.t==="GOJAIL"){a="生牡蠣";b="→病院";}
+      else if(sq.t==="GO"){a="帰国";b="+200万";}
+      else if(sq.t==="EV"){a="イベント";b="📰";}
+      else if(sq.t==="MS"||sq.t==="RP"){a=sq.t==="MS"?"マイル":"運用";b="±"+Math.round(120*ageM().rent)+"万";}
+      else if(sq.t==="FREE"){a="休み";b="—";}
+      s+=`<g pointer-events="none" font-family="var(--display)" text-anchor="middle"><text x="${cx}" y="${cy-18}" font-size="19" fill="${col}" font-weight="800">${a}</text><text x="${cx}" y="${cy+10}" font-size="26" fill="#fff" font-weight="900">${b}</text><text x="${cx}" y="${cy+38}" font-size="22">${c}</text></g>`;});
+    const L=[`🩻 レントゲン　🎂 ${ageM().n}（家賃×${ageM().rent}・病院/税×${ageM().fee}）`,EV?`📰 ${evLabel()}`:"📰 ニュースなし",BOMBI?`👺 ぼったくりガイド：${P[BOMBI.pi].n}（あと${BOMBI.left}回）`:"",STALL?`😤 色がそろわないまま ${STALL}周（CPUが交渉に弱気）`:""].filter(Boolean);
+    const E2=["brown","lblue","pink","orange","red","yellow","green","dblue"].map(g=>{const e=effOf(g);const own=P.find(q=>!q.out&&hasMono(g,q.i));return {g,t:`${GROUPS[g].n}「${e.n}」${own?"→"+own.n:""}`,d:e.d};});
+    const top=B2-330,h=40;s+=`<g pointer-events="none" font-family="var(--display)"><rect x="${B2-345}" y="${top-30}" width="690" height="${(L.length+E2.length*2)*h*0.62+80}" rx="18" fill="rgba(255,255,255,.96)"/>`;
+    let y=top;L.forEach(t=>{s+=`<text x="${B2-320}" y="${y}" font-size="22" font-weight="800" fill="#222">${t}</text>`;y+=h*0.75;});
+    E2.forEach(x=>{s+=`<rect x="${B2-322}" y="${y-18}" width="16" height="16" rx="3" fill="${GROUPS[x.g].c}"/><text x="${B2-298}" y="${y}" font-size="21" font-weight="800" fill="#222">${x.t}</text><text x="${B2-298}" y="${y+22}" font-size="16" fill="#555">${x.d}</text>`;y+=h*1.24;});
+    s+=`</g>`;}
   svg.querySelector("#dyn").innerHTML=s;
   camera();netDirty();
 }
@@ -469,6 +540,7 @@ function camera(){
   svg.setAttribute("viewBox",`${x} ${y} ${w} ${w}`);document.getElementById("zoomBtn").textContent="全体";
 }
 document.getElementById("zoomBtn").onclick=()=>{zoom=!zoom;camera();};
+let XRAY=false;document.getElementById("xrayBtn").onclick=()=>{XRAY=!XRAY;document.getElementById("xrayBtn").classList.toggle("on",XRAY);render();};
 
 // ===================== メッセージ・UI =====================
 const win=document.getElementById("win"),winText=document.getElementById("winText");
@@ -517,13 +589,13 @@ async function diceAnim(d1,d2){
 function deedHTML(sq,opts={}){
   const col=sq.g?GROUPS[sq.g].c:"#777",light=sq.g&&GROUPS[sq.g].light;
   let rows="";
-  if(sq.t==="P"){const names=["家賃","★1","★2","★3","★4","5つ星ホテル"];rows=sq.r.map((v,k)=>`<tr class="${sq.owner>=0&&((sq.h===k&&k>0)||(k===0&&sq.h===0))?'cur':''}"><td>${names[k]}${k===0?"（独占で2倍）":""}</td><td>${v}万</td></tr>`).join("")+`<tr><td>ホテル建設費（1段階）</td><td>${sq.hc}万</td></tr>`;}
-  if(sq.t==="A")rows=[1,2,3,4].map(k=>`<tr><td>${k}社所有</td><td>${[25,50,100,200][k-1]}万</td></tr>`).join("");
+  if(sq.t==="P"){const names=["家賃","★1","★2","★3","★4","5つ星ホテル"];rows=sq.r.map((v,k)=>`<tr class="${sq.owner>=0&&((sq.h===k&&k>0)||(k===0&&sq.h===0))?'cur':''}"><td>${names[k]}${k===0?`（独占で${monoMult(sq)}倍）`:""}</td><td>${Math.round(v*ageM().rent)}万</td></tr>`).join("")+`<tr><td>ホテル建設費（1段階）</td><td>${hc(sq)}万</td></tr>`;}
+  if(sq.t==="A")rows=[1,2,3,4].map(k=>`<tr><td>${k}社所有</td><td>${Math.round([50,100,200,400][k-1]*ageM().rent)}万</td></tr>`).join("")+`<tr><td colspan="2" class="tag">💳 マイルプログラムかクレカポイントを持っている人は半額</td></tr>`;
   if(sq.t==="U")rows=`<tr><td>1つ所有</td><td>サイコロ×4</td></tr><tr><td>2つ所有</td><td>サイコロ×10</td></tr>`;
   if(sq.star)rows=`<tr><td colspan="2" style="color:#b8860b;font-weight:800">⭐ ミシュラン獲得：家賃1.5倍（ずっと）</td></tr>`+rows;
   const own=sq.owner>=0?`<tr><td>所有者</td><td style="color:${P[sq.owner].color}">${P[sq.owner].n}${sq.mort?"（抵当中）":""}</td></tr>`:"";
   const nowRent=sq.owner>=0&&!sq.mort?rentOf(sq,7):null;
-  return `<div class="deed"><div class="band ${light?'light':''}" style="background:${col}">${sq.e} ${sq.n}</div>${sq.img?`<div class="photo"><img src="${IMG[sq.img]}" alt=""></div>`:`<div class="photo post" style="background:linear-gradient(135deg,${col},#222)">${sq.e}</div>`}${nowRent!==null?`<div class="now"><span>いまの${sq.t==="A"?"使用料":sq.t==="U"?"ポイント代（サイコロ7で）":"家賃"}</span><b>${nowRent}万</b></div>`:""}${sq.q?`<div class="q">「${sq.q}」</div>`:""}${sq.sc?`<div class="sc">${Object.entries(sq.sc).map(([k,v])=>`<span>${k} ${v}</span>`).join("")}</div>`:""}${sq.g&&GROUPS[sq.g].eff?`<div class="q" style="background:#fff3c4"><b>独占効果「${GROUPS[sq.g].eff}」</b>：${GROUPS[sq.g].effd}</div>`:""}<table><tr><td>価格</td><td>${sq.p}万${sq.unsold>=3&&sq.owner<0?"（売れ残り値下げ中）":""}</td></tr>${rows}<tr><td>抵当</td><td>${sq.p/2}万</td></tr>${own}</table></div>`;
+  return `<div class="deed"><div class="band ${light?'light':''}" style="background:${col}">${sq.e} ${sq.n}</div>${sq.img?`<div class="photo"><img src="${IMG[sq.img]}" alt=""></div>`:`<div class="photo post" style="background:linear-gradient(135deg,${col},#222)">${sq.e}</div>`}${nowRent!==null?`<div class="now"><span>いまの${sq.t==="A"?"使用料":sq.t==="U"?"ポイント代（サイコロ7で）":"家賃"}</span><b>${nowRent}万</b></div>`:""}${sq.q?`<div class="q">「${sq.q}」</div>`:""}${sq.sc?`<div class="sc">${Object.entries(sq.sc).map(([k,v])=>`<span>${k} ${v}</span>`).join("")}</div>`:""}${sq.tags&&sq.tags.length?`<div class="sc">${sq.tags.map(t=>`<span>${TAGN[t]}</span>`).join("")}</div>`:""}${sq.g&&effOf(sq.g)?`<div class="q" style="background:#fff3c4"><b>独占効果「${effOf(sq.g).n}」</b>：${effOf(sq.g).d}</div>`:""}<table><tr><td>価格</td><td>${sq.p}万${sq.unsold>=3&&sq.owner<0?"（売れ残り値下げ中）":""}</td></tr>${rows}<tr><td>抵当</td><td>${sq.p/2}万</td></tr>${own}</table></div>`;
 }
 function showDeed(i){
   const sq=SQ[i];if(!sq.p||sq.t==="TAX"){return;}
@@ -650,12 +722,15 @@ async function bankrupt(p,to){
 
 // ===================== 移動・着地 =====================
 async function payday(p){
-  p.laps++;p.slowUsed=false;p.infUsed=false;
+  p.laps++;p.slowUsed=false;p.infUsed=false;p.rerollUsed=false;
   let sal=p.laps===1?400:200;const lines=[p.laps===1?"1周目ボーナス 400万":"給料 200万"];
-  if(hasMono("pink",p.i)){sal+=100;lines.push("🏙 近場 ＋100万");}
+  if(hasEff("salary",p.i)){sal+=100;lines.push("🏙 近場 ＋100万");}
   p.money+=sal;sfx("coin");
-  if(hasMono("dblue",p.i)){const c=GROUP_SQ.dblue.map(i=>SQ[i]).filter(s=>s.h<5&&!s.mort&&evenOK(s,1)&&canAddHouse(s)).sort((a,b)=>a.h-b.h)[0];if(c){c.h++;lines.push(`⭐ 建築家：${c.n}に無料で1段階`);}}
-  if(p.i===ORDER[0]){SQ.forEach(s=>{if(s.t==="P"&&s.owner<0)s.unsold++;});}
+  if(hasEff("arch",p.i)){const c=GROUP_SQ[EFFC.arch].map(i=>SQ[i]).filter(s=>s.h<5&&!s.mort&&evenOK(s,1)&&canAddHouse(s)).sort((a,b)=>a.h-b.h)[0];if(c){c.h++;lines.push(`⭐ 建築家：${c.n}に無料で1段階`);}}
+  if(p.i===ORDER[0]){SQ.forEach(s=>{if(s.t==="P"&&s.owner<0)s.unsold++;});
+    const monos=Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&P.some(q=>!q.out&&hasMono(g,q.i))).length;
+    const sold=SQ.every(s=>!(s.t==="P"||s.t==="A"||s.t==="U")||s.owner>=0);
+    if(monos>LASTMONO)STALL=0;else if(sold)STALL++;LASTMONO=monos;}
   await say(`🛬 ${who(p.i)}：帰国。${lines.join("・")}`,{wait:false,ms:900});render();
 }
 function priceOf(s){return s.unsold>=3&&s.owner<0?Math.round(s.p*0.7/10)*10:s.p;}
@@ -672,18 +747,24 @@ function toJail(p){p.pos=10;p.jail=1;doubles=0;render();sfx("jail");}
 async function land(p,dice,mult=1){
   const sq=SQ[p.pos],h=!p.ai;
   if(sq.t==="GOJAIL"){await say(`🦪 ${who(p.i)}、生牡蠣食べ放題… 当たった！ 病院へ`,{wait:true});toJail(p);return;}
-  if(sq.t==="TAX"){if(hasMono("yellow",p.i)){await say(`🌊 マイル修行：${sq.n}は免除`,{wait:false,ms:800});return;}await say(`💸 ${who(p.i)}：${sq.n} −${sq.p}万`,{wait:h,ms:900});await pay(p,sq.p);return;}
+  if(sq.t==="TAX"){const t=sq.p*ageM().fee;await say(`💸 ${who(p.i)}：${sq.n} −${t}万${ageIdx()?`（${ageM().n}料金）`:""}`,{wait:h,ms:900});await pay(p,t);return;}
   if(sq.t==="FREE"){await say(`🛏 ${who(p.i)}：何もしない日。ゆきの旅の流儀`,{wait:false,ms:900});return;}
   if(sq.t==="EV"){await fireEvent(p);return;}
-  if(sq.t==="MS"){const e=pick([["バイマイルでファースト確定！",150],["ステータスマッチ成功",80],["マイルが失効…",-100],["改悪でマイル価値ダウン",-50],["ポイント移行ボーナス",60],["特典枠が取れずキャンセル料",-40]]);
+  if(sq.t==="MS"){let e=pick([["バイマイルでファースト確定！",120],["ステータスマッチ成功",60],["ポイント移行ボーナス",30],["マイルが失効…",-120],["改悪でマイル価値ダウン",-60],["特典枠が取れずキャンセル料",-30]]);e=[e[0],Math.round(e[1]*ageM().rent)];
     await say(`✈ マイルセール：${e[0]} ${e[1]>0?"＋":"−"}${Math.abs(e[1])}万`,{wait:h,ms:1000});if(e[1]>0)await give(p,e[1]);else await pay(p,-e[1]);return;}
-  if(sq.t==="RP"){const e=pick([["手数料が入った",120],["レンジ内で順調",60],["相場が動いて目減り",-80],["ガス代がかさんだ",-30],["ポジションを組み直し",-20],["予想外の上振れ",100]]);
+  if(sq.t==="RP"){let e=pick([["予想外の上振れ",120],["手数料が入った",60],["レンジ内で順調",30],["相場が大きく動いて目減り",-120],["ポジションを組み直し",-60],["ガス代がかさんだ",-30]]);e=[e[0],Math.round(e[1]*ageM().rent)];
     await say(`📈 運用レポート：${e[0]} ${e[1]>0?"＋":"−"}${Math.abs(e[1])}万`,{wait:h,ms:1000});if(e[1]>0)await give(p,e[1]);else await pay(p,-e[1]);return;}
   if(sq.t==="GO"||sq.t==="JAIL")return;
   // 1周イベントの着地効果
   if(EV&&EV.ev.state&&evApplies(sq)){const st=EV.ev.state;
     if(st.skipOnLand){p.skip=(p.skip||0)+1;await say(`🌪 砂嵐！ ${who(p.i)}は1回休み`,{wait:h,ms:900});}
-    if(st.landFee){await say(`🦈 サメ出没… 救急代 −${st.landFee}万`,{wait:h,ms:900});await pay(p,st.landFee);}}
+    if(st.landFee){const f=st.landFee*ageN();await say(`${EV.ev.n}… −${f}万`,{wait:h,ms:900});await pay(p,f);}}
+  // 一言タグ（その街のマスの仕掛け）
+  if(sq.t==="P"&&sq.owner!==p.i){const tg=sq.tags||[];
+    if(tg.includes("ぼったくり")){const f=30*ageN();await say(`💸 ${sq.n}でぼったくりガイドにつかまった… ガイド代 −${f}万`,{wait:h,ms:1000});await pay(p,f);if(p.out)return;}
+    if(tg.includes("腹こわす")){p.skip=(p.skip||0)+1;await say(`🦪 ${sq.n}の屋台で腹をこわした… ${who(p.i)}は1回休み`,{wait:h,ms:1000});}
+    if(tg.includes("ビール")){p.oneDie=true;await say(`🍺 ${sq.n}のビールが安すぎた… 次の番はサイコロ1個`,{wait:h,ms:1000});}
+    if(tg.includes("人生")){const g=30*ageN();p.money+=g;sfx("coin");await say(`✨ ${sq.n}で人生が変わる体験… ＋${g}万`,{wait:h,ms:1000});}}
   // 物件
   if(sq.owner<0){
     if(h){const ok=await askBuy(p,sq);if(!ok)await auction(sq);}
@@ -707,6 +788,8 @@ async function land(p,dice,mult=1){
         if(ok){p.money-=buy;o.money+=buy;sq.owner=p.i;render();sfx("buy");await say(`💰 ${who(p.i)}が ${who(o.i)}の ${sq.n}を 3倍の${buy}万で買い取った`,{wait:true});return;}
         await say(`${who(p.i)}が ${sq.n}の3倍買い取りを持ちかけたが、${who(o.i)}は断った`,{wait:false,ms:900});}}}
   let rent=Math.round(rentOf(sq,dice)*mult*evRentMult(sq));
+  if(sq.t==="A"&&rent>0){if(hasEff("air",p.i)){await say(`✈ マイル修行：${who(p.i)}は航空会社タダ`,{wait:false,ms:900});return;}
+    if(groupCount("util",p.i)>0){rent=Math.round(rent/2);await say(`💳 ポイントで半額`,{wait:false,ms:600});}}
   if(rent===0){await say(`📰 ${sq.n}は いま家賃なし`,{wait:false,ms:700});return;}
   if(evRentMult(sq)===0.5)await say(`📰 ${sq.n}は いま家賃半額`,{wait:false,ms:600});
   await say(`${who(p.i)}：${who(sq.owner)}の <b>${sq.n}</b>に止まった。${sq.t==="A"?"使用料":sq.t==="U"?"ポイント代":"家賃"} <span class="nm">${yen(rent)}</span>`,{wait:false,ms:1100});
@@ -749,11 +832,13 @@ async function auction(sq){
 }
 
 // ===================== 自動保存 =====================
-const SAVE_KEY="yukipoly_save_v6";
+const SAVE_KEY="yukipoly_save_v7";
+function restoreX(x){x=x||{};EFFC={...EFF_BASE};if(x.e&&typeof x.e==="object")Object.keys(EFF_BASE).forEach(k=>{if(GROUP_SQ[x.e[k]])EFFC[k]=x.e[k];});
+  BOMBI=x.b&&P[x.b.pi]?{pi:x.b.pi|0,left:x.b.left|0}:null;STALL=x.s|0;LASTMONO=x.m|0;LASTAGE=x.a|0;}
 function saveGame(){try{const d={v:6,MODE,el:Date.now()-startAt,turn,ORDER,lastHuman,
   P:P.map(p=>({...p,pers:p.pers?p.pers.name:null})),
   SQ:SQ.map(s=>({o:s.owner,h:s.h,m:s.mort,u:s.unsold||0,p:s.p,st:s.star?1:0})),
-  EV:EV?{k:EVENTS.indexOf(EV.ev),left:EV.left,side:EV.side,color:EV.color}:null,LOG:LOG.slice(0,30),at:Date.now()};
+  EV:EV?{k:EVENTS.indexOf(EV.ev),left:EV.left,side:EV.side,color:EV.color}:null,X:{e:EFFC,b:BOMBI,s:STALL,m:LASTMONO,a:LASTAGE},LOG:LOG.slice(0,30),at:Date.now()};
   localStorage.setItem(SAVE_KEY,JSON.stringify(d));}catch(e){}}
 function loadSave(){try{const s=localStorage.getItem(SAVE_KEY);return s?JSON.parse(s):null;}catch(e){return null;}}
 function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
@@ -762,6 +847,7 @@ function restoreGame(d){
   P=d.P.map(p=>({...p,pers:p.pers?PERS.find(x=>x&&x.name===p.pers):null}));
   d.SQ.forEach((x,i)=>{const s=SQ[i];s.owner=x.o;s.h=x.h;s.mort=x.m;s.unsold=x.u;s.p=x.p;s.star=!!x.st;});
   EV=d.EV&&d.EV.k>=0?{ev:EVENTS[d.EV.k],left:d.EV.left,side:d.EV.side,color:d.EV.color}:null;
+  restoreX(d.X);
   LOG.length=0;(d.LOG||[]).forEach(l=>LOG.push(l));
 }
 
@@ -772,6 +858,11 @@ async function startTurn(){
   const p=P[turn];render();
   if(p.out){return endTurn();}
   if(NET){if(!iOwnTurn())return netHandoff();NET.eng=true;NET.lastGo=packState();NET.lastEng=NET.me;dbSave();specDone();}
+  if(ageIdx()!==LASTAGE){LASTAGE=ageIdx();render();await say(`🎂 みんな${ageM().n}になった… 家賃・建設費は${ageM().rent}倍、病院と税は${ageM().fee}倍`,{wait:!p.ai,ms:1600});}
+  if(p.skip>0){p.skip--;await say(`💤 ${who(p.i)}は1回休み`,{wait:false,ms:900});return endTurn();}
+  if(hasEff("yatai",p.i)){const n=GROUP_SQ[EFFC.yatai].reduce((a,j)=>a+(SQ[j].h===5?5:SQ[j].h),0);if(n){p.money+=n*10;sfx("coin");render();await say(`🍜 屋台の売上：${who(p.i)} ＋${n*10}万`,{wait:false,ms:800});}}
+  if(BOMBI&&BOMBI.pi===p.i){const t=Math.floor(Math.max(0,p.money)*0.1);p.money-=t;BOMBI.left--;sfx("pay");render();
+    await say(`👺 ぼったくりガイド：${who(p.i)}から −${t}万${BOMBI.left<=0?"。満足して帰っていった":`（あと${BOMBI.left}回）`}`,{wait:!p.ai,ms:1200});if(BOMBI.left<=0)BOMBI=null;}
   await checkListings(p);if(over)return;
   if(MODE==="time"&&Date.now()-startAt>30*60*1000&&turn===ORDER[0]){return finish("時間切れ");}
   if(!NET)saveGame();
@@ -784,19 +875,23 @@ let rolled=false;
 function showMenu(){
   const p=P[turn];
   if(over)return;
-  if(p.jail&&!rolled){setCmd([["サイコロ（ゾロ目で退院）",()=>humanRoll(),"y"],[`50万払って退院`,async()=>{await pay(p,50);p.jail=0;render();await say("退院した",{wait:false,ms:600});showMenu();},"",p.money<50],["交渉",trade]]);
-    say(`${who(turn)}は入院中（${p.jail}回目）。ゾロ目か、50万で退院`,{wait:false,ms:1});updBig();return;}
+  if(p.jail&&!rolled){setCmd([["サイコロ（ゾロ目で退院）",()=>humanRoll(),"y"],[`${jailFee()}万払って退院`,async()=>{await pay(p,jailFee());p.jail=0;render();await say("退院した",{wait:false,ms:600});showMenu();},"",p.money<jailFee()],["交渉",trade]]);
+    say(`${who(turn)}は入院中（${p.jail}回目）。ゾロ目か、${jailFee()}万で退院`,{wait:false,ms:1});updBig();return;}
   if(p.jail&&rolled){setCmd([["✋ ターン終了",()=>{setCmd([]);endTurn();},"y"],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]]);updBig();return;}
-  if(!rolled){const items=[["🎲 サイコロ",()=>humanRoll(),"y"]];if(hasMono("orange",turn)&&!p.slowUsed)items.push(["🎲 1個で振る",()=>humanRoll(true),"acc"]);items.push(["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]);setCmd(items);say(`${who(turn)}の ばん。Enter か 🎲 で振る（その前に建てる・交渉もできる）`,{wait:false,ms:1});}
+  if(!rolled){const items=[["🎲 サイコロ",()=>humanRoll(),"y"]];if(hasEff("slow",turn)&&!p.slowUsed)items.push(["🎲 1個で振る",()=>humanRoll(true),"acc"]);items.push(["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]);setCmd(items);say(`${who(turn)}の ばん。Enter か 🎲 で振る（その前に建てる・交渉もできる）`,{wait:false,ms:1});}
   else setCmd([["✋ ターン終了",()=>{setCmd([]);endTurn();},"y"],["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]]);
   updBig();
 }
 async function humanRoll(slow){
-  const p=P[turn];setCmd([]);const d1=r(1,6),d2=slow?0:r(1,6);
-  if(slow){p.slowUsed=true;await diceAnim(d1,"－");await say(`🏛 ゆっくり旅：<span class="dice">${d1}</span> ＝ ${d1}マス`,{wait:false,ms:800});busy=true;await step(p,d1);busy=false;if(p.out||over)return;rolled=true;showMenu();return;}
+  const p=P[turn];setCmd([]);if(p.oneDie&&!p.jail){p.oneDie=false;slow=true;await say(`🍺 二日酔い… サイコロ1個`,{wait:false,ms:700});}
+  let d1=r(1,6),d2=slow?0:r(1,6);
+  if(slow){if(hasEff("slow",p.i))p.slowUsed=true;await diceAnim(d1,"－");await say(`🏛 ゆっくり旅：<span class="dice">${d1}</span> ＝ ${d1}マス`,{wait:false,ms:800});busy=true;await step(p,d1);busy=false;if(p.out||over)return;rolled=true;showMenu();return;}
   await diceAnim(d1,d2);
   await say(`<span class="dice">${d1}</span><span class="dice">${d2}</span> ＝ ${d1+d2}${d1===d2?"　ゾロ目！":""}`,{wait:false,ms:800});
-  if(p.jail){if(d1===d2){p.jail=0;await say("ゾロ目で退院！",{wait:false,ms:700});}else{p.jail++;if(p.jail>3){await say("3回目… 50万払って退院",{wait:true});await pay(p,50);p.jail=0;}else{rolled=true;showMenu();return;}}}
+  if(!p.jail&&hasEff("reroll",p.i)&&!p.rerollUsed){const t=SQ[(p.pos+d1+d2)%40];const bad=t.t==="GOJAIL"||t.t==="TAX"||(t.owner>=0&&t.owner!==p.i&&rentOf(t,d1+d2)>0);
+    if(bad&&(await choose(p.i,`<h2>📸 撮り直し</h2><p>このままだと <b>${t.n}</b>${t.owner>=0?`（家賃 ${rentOf(t,d1+d2)}万）`:""}。1周1回、振り直せる</p>`,[["t1","振り直す","y"],["t0","このまま進む","",false,true]],"t0"))==="t1"){
+      p.rerollUsed=true;d1=r(1,6);d2=r(1,6);await diceAnim(d1,d2);await say(`📸 撮り直し：<span class="dice">${d1}</span><span class="dice">${d2}</span> ＝ ${d1+d2}`,{wait:false,ms:800});}}
+  if(p.jail){if(d1===d2){p.jail=0;await say("ゾロ目で退院！",{wait:false,ms:700});}else{p.jail++;if(p.jail>3){await say(`3回目… ${jailFee()}万払って退院`,{wait:true});await pay(p,jailFee());p.jail=0;}else{rolled=true;showMenu();return;}}}
   else if(d1===d2){doubles++;if(doubles>=3){await say("ゾロ目3回… 飛ばしすぎでメンブレ。病院へ",{wait:true});toJail(p);rolled=true;showMenu();return;}}
   busy=true;await step(p,d1+d2);busy=false;
   if(p.out||over)return;
@@ -861,9 +956,10 @@ const pl=i=>LAND_W[i]/SUMW*5.7; // 1周で1人がそのマスに止まる回数�
 function horizon(){if(MODE==="time"){const left=Math.max(0,30*60*1000-(Date.now()-startAt))/60000;return Math.max(1.2,Math.min(5,left/3));}return 5;}
 function rentAt(s,h,owner){
   if(s.mort||owner<0)return 0;
-  if(s.t==="P"){const st=s.star?1.5:1;if(h>0)return s.r[h]*st;return (hasMono(s.g,owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0])*st;}
-  if(s.t==="A")return [25,50,100,200][groupCount("air",owner)-1]||0;
-  if(s.t==="U")return 7*(groupCount("util",owner)===2?10:4);
+  const am=ageM().rent;
+  if(s.t==="P"){const st=s.star?1.5:1;if(h>0)return s.r[h]*st*am;return (hasMono(s.g,owner)?s.r[0]*monoMult(s):s.r[0])*st*am;}
+  if(s.t==="A")return ([50,100,200,400][groupCount("air",owner)-1]||0)*am;
+  if(s.t==="U")return 7*(groupCount("util",owner)===2?10:4)*am;
   return 0;}
 function persOf(p){return (p&&p.pers)||PERS[3];}
 function worstRent(pi){let w=0;SQ.forEach(s=>{if(s.owner>=0&&s.owner!==pi&&P[s.owner]&&!P[s.owner].out)w=Math.max(w,rentOf(s,7));});return w;}
@@ -883,7 +979,7 @@ function posVal(pi){
     let best=null;
     for(const g of monos){const js=GROUP_SQ[g];const mn=Math.min(...js.map(j=>hs[j]));
       for(const j of js){if(hs[j]!==mn||hs[j]>=5)continue;const s=SQ[j];const c=hc(s);if(c>budget)break;
-        const gain=(s.r[hs[j]+1]-rentAt(s,hs[j],pi))*pl(j)*opp*H-c*0.5;
+        const gain=(s.r[hs[j]+1]*ageM().rent-rentAt(s,hs[j],pi))*pl(j)*opp*H-c*0.5;
         if(!best||gain/c>best.r)best={j,c,gain,r:gain/c};break;}}
     if(!best||best.gain<=0)break;
     hs[best.j]++;budget-=best.c;val-=best.c*0.5;}
@@ -913,18 +1009,23 @@ function tradeScore(o,pi){ // 当事者 pi から見た損得（相手が得す�
     const lead=Math.max(...alive().map(q=>assets(q)));if(assets(P[other])===lead&&assets(P[other])>assets(me)*1.4)s-=200;
     return s;});
 }
-function aiEvalTrade(offer,pi){const pe=persOf(P[pi]);return tradeScore(offer,pi)-25*pe.greed-(pe.greed-1)*120;}
-function humanLikely(offer,pi){return tradeScore(offer,pi)>40;}
+function bothComplete(o){ // この交渉で両方の色がそろうか
+  const before=[o.from,o.to].map(pi=>Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&hasMono(g,pi)).length);
+  return simTrade(o,()=>[o.from,o.to].every((pi,k)=>Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&hasMono(g,pi)).length>before[k]));}
+function aiEvalTrade(offer,pi){const pe=persOf(P[pi]);
+  if(STALL>=3&&bothComplete(offer))return 999; // 何周もそろわない：お互いそろうなら受ける
+  return tradeScore(offer,pi)-25*pe.greed-(pe.greed-1)*120+STALL*60;}
+function humanLikely(offer,pi){return tradeScore(offer,pi)>40-STALL*15;}
 function noiseOf(p){return (Math.random()-0.5)*persOf(p).noise*220;}
 // ---- 交渉の候補づくり ----
 function genOffers(pi){
-  const p=P[pi];const res=[];const mineT=owned(pi).filter(s=>isTradable(s)&&!s.mort);
+  const p=P[pi];const res=[];const t0=performance.now();const mineT=owned(pi).filter(s=>isTradable(s)&&!s.mort);
   const others=alive().filter(q=>q.i!==pi);
   const targets=SQ.filter(s=>s.owner>=0&&s.owner!==pi&&!P[s.owner].out&&isTradable(s)&&!s.mort&&s.t!=="U"&&(
     (s.g&&groupCount(s.g,pi)>0)||                                                     // 自分の色
     others.some(q=>q.i!==s.owner&&s.g&&s.t==="P"&&groupCount(s.g,q.i)===GROUP_SQ[s.g].length-1)|| // ほかの人のそろう1枚（エサ）
     (s.t==="A")));
-  for(const t of targets){const o=P[t.owner];
+  for(const t of targets){if(performance.now()-t0>90)break;const o=P[t.owner];
     if(p.tried&&p.tried[o.i+":"+t.i]>0&&!o.ai)continue;
     for(const g of [[],...mineT.map(s=>[s.i])]){
       for(const cash of [0,50,100,150,200,300,450,600]){if(cash>p.money-30)break;
@@ -934,9 +1035,9 @@ function genOffers(pi){
 }
 function aiPlan(p){
   const pe=persOf(p);const t1=genOffers(p.i).map(o=>({o,v:tradeScore(o,p.i)})).filter(c=>c.v>-50).sort((a,b)=>b.v-a.v);
-  let best=null;
+  let best=null;const t0=performance.now();
   for(const c of t1.slice(0,pe.depth>=2?5:8)){let v=c.v,plan=[c.o];
-    if(pe.depth>=2)simTrade(c.o,()=>{for(const o2 of genOffers(p.i)){if(o2.get[0]===c.o.get[0])continue;const v2=c.v+tradeScore(o2,p.i);if(v2>v){v=v2;plan=[c.o,o2];}}});
+    if(pe.depth>=2&&performance.now()-t0<120)simTrade(c.o,()=>{for(const o2 of genOffers(p.i)){if(o2.get[0]===c.o.get[0])continue;const v2=c.v+tradeScore(o2,p.i);if(v2>v){v=v2;plan=[c.o,o2];}}});
     v+=noiseOf(p);if(!best||v>best.v)best={v,plan};}
   return best;
 }
@@ -944,7 +1045,7 @@ function offerText(o){return `${o.get.map(i=>SQ[i].n).join("・")} ⇄ ${[o.cash
 async function aiTrade(p){
   const pe=persOf(p);if(Math.random()>0.35+pe.trade*0.55)return;
   if(p.tried)for(const k in p.tried){p.tried[k]--;if(p.tried[k]<=0)delete p.tried[k];}
-  const best=aiPlan(p);if(!best||best.v<60)return;
+  const best=aiPlan(p);if(!best||best.v<60-STALL*25)return;
   for(let k=0;k<best.plan.length;k++){let o=best.plan[k];
     if(k>0){ // 2手目：実際の盤面で組み直す
       if(!o.get.every(i=>SQ[i].owner===o.to)||!o.give.every(i=>SQ[i].owner===p.i))return;
@@ -976,15 +1077,18 @@ async function aiTurn(){
   await say(`${who(turn)}の ばん（${persOf(p).name}）`,{wait:false,ms:450});
   await aiTrade(p);if(p.out||over)return;await aiBuild(p);
   let again=true,rolls=0;
-  if(p.jail&&!aiJailStay(p)&&p.money-50>reserveOf(p)){await pay(p,50);p.jail=0;await say(`${who(turn)}：50万払って退院`,{wait:false,ms:700});}
+  if(p.jail&&!aiJailStay(p)&&p.money-jailFee()>reserveOf(p)){const f=jailFee();await pay(p,f);p.jail=0;await say(`${who(turn)}：${f}万払って退院`,{wait:false,ms:700});}
   while(again&&!p.out&&rolls++<3){
     let d1=r(1,6),d2=r(1,6);
-    if(!p.jail&&hasMono("orange",p.i)&&!p.slowUsed){const far=[7,8,9,10,11,12].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});const near=[1,2,3,4,5,6].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});if(far&&!near){p.slowUsed=true;d2=0;await say(`${who(turn)}：🏛 ゆっくり旅でサイコロ1個`,{wait:false,ms:700});}}
+    if(!p.jail&&hasEff("slow",p.i)&&!p.slowUsed){const far=[7,8,9,10,11,12].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});const near=[1,2,3,4,5,6].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});if(far&&!near){p.slowUsed=true;d2=0;await say(`${who(turn)}：🏛 ゆっくり旅でサイコロ1個`,{wait:false,ms:700});}}
+    if(p.oneDie&&!p.jail){p.oneDie=false;d2=0;await say(`${who(turn)}：🍺 二日酔いでサイコロ1個`,{wait:false,ms:700});}
     await diceAnim(d1,d2);
     await say(`${who(turn)}：<span class="dice">${d1}</span><span class="dice">${d2}</span> ＝ ${d1+d2}`,{wait:false,ms:500});
+    if(!p.jail&&hasEff("reroll",p.i)&&!p.rerollUsed){const t=SQ[(p.pos+d1+d2)%40];const rr=t.owner>=0&&t.owner!==p.i?rentOf(t,d1+d2):0;
+      if(t.t==="GOJAIL"||rr>=Math.max(100,p.money*0.25)){p.rerollUsed=true;d1=r(1,6);d2=r(1,6);await diceAnim(d1,d2);await say(`${who(turn)}：📸 撮り直し → <span class="dice">${d1}</span><span class="dice">${d2}</span>`,{wait:false,ms:600});}}
     if(p.jail){ // 人間と同じ：ゾロ目で退院、3回はずれたら50万払って進む
       if(d1===d2){p.jail=0;await say(`${who(turn)}：ゾロ目で退院`,{wait:false,ms:700});}
-      else{p.jail++;if(p.jail>3){await say(`${who(turn)}：3回目… 50万払って退院`,{wait:false,ms:800});await pay(p,50);p.jail=0;if(p.out)break;}
+      else{p.jail++;if(p.jail>3){const f=jailFee();await say(`${who(turn)}：3回目… ${f}万払って退院`,{wait:false,ms:800});await pay(p,f);p.jail=0;if(p.out)break;}
         else{await say(`${who(turn)}：入院中…`,{wait:false,ms:600});break;}}}
     else if(d1===d2){doubles++;if(doubles>=3){await say(`${who(turn)}：ゾロ目3回でメンブレ、病院へ`,{wait:false,ms:900});toJail(p);break;}}
     await step(p,d1+d2);
@@ -1106,7 +1210,7 @@ function showOwn(){const vi=NET?viewer():turn;
   modal(`<h2>物件（タップで権利証）</h2><div class="list">${owned(vi).map(s=>`<button data-i="${s.i}" style="border-left:10px solid ${s.g?GROUPS[s.g].c:'#777'}">${s.n}${s.h?" ★"+(s.h===5?"5つ星":s.h):""}${s.mort?" 🔒抵当":""}<small>${s.t==="P"?"家賃 "+rentOf(s,7)+"万":s.t==="A"?"使用料 "+rentOf(s,7)+"万":"ポイント"}</small></button>`).join("")||"<p>まだ何も持っていない</p>"}<p class="tag">総資産 ${yen(assets(P[vi]))}</p><div class="row"><button id="c0">とじる</button></div>`,()=>{document.getElementById("c0").onclick=closeModal;document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>showDeed(+b.dataset.i));});
 }
 function showInfo(){
-  modal(`<h2>情報</h2>${P.map(q=>`<div class="rank"><span style="color:${q.color}">${q.tok} ${q.n}${q.ai?"（"+q.pers.name+"）":""}</span><span>${q.out?"破産":"総資産 "+yen(assets(q))}<br><small>${owned(q.i).map(s=>s.n).join("・")||"—"}</small></span></div>`).join("")}<h2 style="font-size:14px;margin-top:10px">エリア効果</h2><div style="font-size:12px;line-height:1.7">${["brown","lblue","pink","orange","red","yellow","green","dblue"].map(g=>`<div><span style="display:inline-block;width:10px;height:10px;background:${GROUPS[g].c};border-radius:2px"></span> <b>${GROUPS[g].n}「${GROUPS[g].eff}」</b>：${GROUPS[g].effd}</div>`).join("")}</div><h2 style="font-size:14px;margin-top:10px">これまで</h2><div style="font-size:12px;line-height:1.6;max-height:160px;overflow:auto;color:var(--mute)">${LOG.map(l=>`<div>${l}</div>`).join("")}</div><div class="row"><button id="c0">とじる</button></div>`,()=>document.getElementById("c0").onclick=closeModal);
+  modal(`<h2>情報</h2>${P.map(q=>`<div class="rank"><span style="color:${q.color}">${q.tok} ${q.n}${q.ai?"（"+q.pers.name+"）":""}</span><span>${q.out?"破産":"総資産 "+yen(assets(q))}<br><small>${owned(q.i).map(s=>s.n).join("・")||"—"}</small></span></div>`).join("")}<h2 style="font-size:14px;margin-top:10px">エリア効果</h2><div style="font-size:12px;line-height:1.7">${["brown","lblue","pink","orange","red","yellow","green","dblue"].map(g=>`<div><span style="display:inline-block;width:10px;height:10px;background:${GROUPS[g].c};border-radius:2px"></span> <b>${GROUPS[g].n}「${effOf(g).n}」</b>：${effOf(g).d}</div>`).join("")}</div><h2 style="font-size:14px;margin-top:10px">いまの年齢：${ageM().n}</h2><div style="font-size:12px">家賃・建設費 ×${ageM().rent}／病院・税 ×${ageM().fee}（10分ごとに年を取る）</div><h2 style="font-size:14px;margin-top:10px">タグ</h2><div style="font-size:12px;line-height:1.7">${Object.keys(TAGN).map(t=>`<div><b>${TAGN[t]}</b>：${SQ.filter(s=>(s.tags||[]).includes(t)).map(s=>s.n).join("・")}</div>`).join("")}</div><h2 style="font-size:14px;margin-top:10px">これまで</h2><div style="font-size:12px;line-height:1.6;max-height:160px;overflow:auto;color:var(--mute)">${LOG.map(l=>`<div>${l}</div>`).join("")}</div><div class="row"><button id="c0">とじる</button></div>`,()=>document.getElementById("c0").onclick=closeModal);
 }
 
 // ===================== 終了 =====================
@@ -1120,7 +1224,7 @@ function finish(reason){
   modal(`<h2>${reason||"決着"}</h2><p style="font-size:18px;font-weight:800">${title}</p>${rk.map((x,i)=>`<div class="rank"><span>${i+1}位 ${x.p.n}</span><span>${x.a<0?"破産":yen(x.a)}<br><small>物件${owned(x.p.i).length}件</small></span></div>`).join("")}<div class="row"><button class="y" id="again" data-enter>もう一回</button></div>`,()=>document.getElementById("again").onclick=()=>{closeModal();netLeave();titleScreen();});
 }
 function titleScreen(){
-  const st={mode:"time",nh:1,nc:3,hs:[{n:"あなた",tok:"✈️"},{n:"プレイヤー2",tok:"🗿"},{n:"プレイヤー3",tok:"🌴"},{n:"プレイヤー4",tok:"📸"}]};
+  const st={mode:"time",er:0,nh:1,nc:3,hs:[{n:"あなた",tok:"✈️"},{n:"プレイヤー2",tok:"🗿"},{n:"プレイヤー3",tok:"🌴"},{n:"プレイヤー4",tok:"📸"}]};
   const sv=loadSave();
   const draw=()=>{
     document.querySelectorAll("[data-name]").forEach(inp=>{st.hs[+inp.dataset.name].n=inp.value||st.hs[+inp.dataset.name].n;});
@@ -1130,6 +1234,7 @@ function titleScreen(){
     modal(`<div style="text-align:center"><div style="background:var(--acc);color:#fff;border-radius:10px;padding:14px;font-family:var(--display);font-size:32px;font-weight:900;transform:rotate(-3deg);margin:8px 0 12px">ゆきポリー</div><h2>世界編 — ゆきが行った22の街</h2></div>
     ${sv?`<button class="y" id="cont" style="width:100%;margin-bottom:8px" data-enter>▶ 続きから<br><small>${sv.P.find(p=>p.i===sv.turn)?.n||""}の番から・${new Date(sv.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}保存</small></button>`:""}
     <p class="tag">モード</p><div class="seg"><button data-mode="time" class="${st.mode==="time"?"on":""}">30分・総資産勝負</button><button data-mode="last" class="${st.mode==="last"?"on":""}">最後の1人まで</button></div>
+    <p class="tag">エリア特典</p><div class="seg"><button data-er="0" class="${st.er?"":"on"}">いつもの</button><button data-er="1" class="${st.er?"on":""}">ランダム</button></div>
     <p class="tag">人間（1台を回す）</p><div class="seg">${[1,2,3,4].map(n=>`<button data-nh="${n}" class="${st.nh===n?"on":""}">${n}人</button>`).join("")}</div>
     <p class="tag">CPU（ゆき・つばさ・いちか・えりか・るな・かなから ランダム。性格もランダム）</p><div class="seg">${[0,1,2,3].map(n=>`<button data-nc="${n}" class="${st.nc===n?"on":""}" ${n<minC||n>maxC?"disabled":""}>${n}人</button>`).join("")}</div>
     <p class="tag">名前とコマ</p>${humanRows}
@@ -1139,6 +1244,7 @@ function titleScreen(){
       const m=document.getElementById("modalRoot");
       m.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{st.mode=b.dataset.mode;draw();});
       m.querySelectorAll("[data-nh]").forEach(b=>b.onclick=()=>{st.nh=+b.dataset.nh;draw();});
+      m.querySelectorAll("[data-er]").forEach(b=>b.onclick=()=>{st.er=+b.dataset.er;draw();});
       m.querySelectorAll("[data-nc]").forEach(b=>b.onclick=()=>{st.nc=+b.dataset.nc;draw();});
       m.querySelectorAll("[data-tk]").forEach(b=>b.onclick=()=>{st.hs[+b.dataset.tk].tok=b.dataset.t;draw();});
       m.querySelectorAll("[data-name]").forEach(inp=>inp.oninput=()=>{st.hs[+inp.dataset.name].n=inp.value;});
@@ -1149,7 +1255,7 @@ function titleScreen(){
     });
   };
   const go=async()=>{closeModal();unlockAudio();if(sndOn)bgmStart();clearSave();
-    newGame(st.mode,st.hs.slice(0,st.nh).map(x=>({n:x.n,tok:x.tok})),st.nc);render();
+    newGame(st.mode,st.hs.slice(0,st.nh).map(x=>({n:x.n,tok:x.tok})),st.nc,st.er);render();
     const rolls=P.map(p=>({p,d:[r(1,6),r(1,6)]}));rolls.forEach(x=>x.s=x.d[0]+x.d[1]+rnd()*0.01);
     rolls.sort((a,b)=>b.s-a.s);ORDER=rolls.map(x=>x.p.i);turn=ORDER[0];
     await new Promise(res=>modal(`<h2>🎲 順番きめ</h2>${rolls.map((x,k)=>`<div class="rank"><span>${k+1}番 ${x.p.tok} ${x.p.n}</span><span><span class="dice">${x.d[0]}</span><span class="dice">${x.d[1]}</span></span></div>`).join("")}<div class="row"><button class="y" id="ok" data-enter>スタート</button></div>`,()=>document.getElementById("ok").onclick=()=>{closeModal();res();}));
@@ -1176,10 +1282,11 @@ function safeHTML(h){const t=document.createElement("template");t.innerHTML=Stri
 function packState(){return {M:MODE,el:Date.now()-startAt,t:turn,O:ORDER,lh:lastHuman,
   P:P.map(p=>({...p,pers:p.pers?p.pers.name:null})),
   S:SQ.map(s=>[s.owner,s.h,s.mort?1:0,s.unsold||0,s.p,s.star?1:0]),
-  E:EV?[EVENTS.indexOf(EV.ev),EV.left,EV.side===undefined?-1:EV.side,EV.color||""]:null};}
+  E:EV?[EVENTS.indexOf(EV.ev),EV.left,EV.side===undefined?-1:EV.side,EV.color||""]:null,X:{e:EFFC,b:BOMBI,s:STALL,m:LASTMONO,a:LASTAGE}};}
 function applyState(d){MODE=d.M==="last"?"last":"time";startAt=Date.now()-(+d.el||0);turn=d.t|0;ORDER=d.O;lastHuman=d.lh||0;
   P=d.P.map((p,i)=>({...p,i,n:cleanName(p.n)||("P"+(i+1)),tok:String(p.tok||"✈️").slice(0,4),color:`var(--p${i})`,pers:p.pers?PERS.find(x=>x&&x.name===p.pers)||PERS[1]:null}));
   d.S.forEach((x,i)=>{const s=SQ[i];if(!s||!x)return;s.owner=x[0];s.h=x[1];s.mort=!!x[2];s.unsold=x[3];s.p=x[4];s.star=!!x[5];});
+  restoreX(d.X);
   EV=d.E&&d.E[0]>=0&&EVENTS[d.E[0]]?{ev:EVENTS[d.E[0]],left:d.E[1],side:d.E[2]<0?undefined:d.E[2],color:d.E[3]||undefined}:null;}
 // --- だれがどこにいるか ---
 function peersNow(){try{return NET&&NET.r?NET.r.peers():[];}catch(e){return [];}}
