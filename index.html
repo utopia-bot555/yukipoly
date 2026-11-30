@@ -76,7 +76,7 @@ body{margin:0;background:var(--bg);color:#fff;font-family:var(--body);font-size:
 @media (max-aspect-ratio:1/1){.game{grid-template-columns:1fr;grid-template-rows:1fr auto auto auto;grid-template-areas:"board" "win" "cmd" "panel"}}
 .boardwrap{grid-area:board}.panel{grid-area:panel;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .cmd{grid-area:cmd;display:flex;flex-direction:column;gap:6px;justify-content:flex-start;min-width:92px}
-@media (max-aspect-ratio:1/1){.cmd{flex-direction:row;min-width:0}.cmd button{flex:1;padding:8px 4px;font-size:12px}}
+@media (max-aspect-ratio:1/1){.cmd{flex-direction:row;min-width:0;height:42px;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap}.cmd button{flex:1 0 auto;padding:8px 6px;font-size:12px;white-space:nowrap}.panel{height:clamp(150px,27vh,260px)}}
 .cmd button{padding:10px 8px;font-size:13px;line-height:1.2}
 .bigroll{position:absolute;right:10px;bottom:10px;width:84px;height:84px;border-radius:50%;font-size:40px;background:var(--y);border:4px solid var(--ink);box-shadow:0 6px 16px rgba(0,0,0,.35);z-index:3;padding:0}
 .bigroll.end{font-size:15px;line-height:1.1;background:var(--cream)}
@@ -104,7 +104,7 @@ body{margin:0;background:var(--bg);color:#fff;font-family:var(--body);font-size:
 svg#board{height:100%;max-width:100%;display:block;touch-action:none}
 .mapbtn{position:absolute;right:0;top:0}
 .mapbtn button{padding:4px 8px;font-size:11px}
-.win{grid-area:win;background:var(--win);color:var(--fg);border:3px solid var(--ink);border-radius:8px;padding:8px 12px 14px;min-height:56px;font-size:14px;line-height:1.45;cursor:pointer;user-select:none;font-weight:700;position:relative}
+.win{grid-area:win;height:68px;overflow-y:auto;box-sizing:border-box;background:var(--win);color:var(--fg);border:3px solid var(--ink);border-radius:8px;padding:8px 12px 14px;min-height:56px;font-size:14px;line-height:1.45;cursor:pointer;user-select:none;font-weight:700;position:relative}
 .win .nm{color:var(--acc)}
 .win .nx{position:absolute;right:10px;bottom:3px;font-size:11px;color:var(--acc);display:none;animation:bob 1s infinite}
 .win.wait .nx{display:block}
@@ -168,6 +168,8 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .die{width:84px;height:84px;background:#fff;border:4px solid #222;border-radius:16px;display:grid;place-items:center;font-size:48px;font-weight:900;color:#222;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:tumble .12s linear infinite}
 .die.stop{animation:none;transform:none}
 @keyframes tumble{0%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(8deg) translateY(-10px)}100%{transform:rotate(-8deg) translateY(0)}}
+.cardroot{position:fixed;inset:0;z-index:60}.cardroot[hidden]{display:none}
+.glow{animation:glow 1.1s ease-in-out infinite alternate}@keyframes glow{from{opacity:.25}to{opacity:1}}
 .top button.snd{padding:3px 8px;font-size:12px;background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -372,7 +374,7 @@ async function fireEvent(p){
   if(e.pickColor){ctx.color=pick(["brown","lblue","pink","orange","red","yellow","green","dblue"]);}
   let title=e.n;if(e.tag)title=TAGN[e.tag]+"で "+e.n;if(ctx.side!==undefined)title=SIDE_N[ctx.side]+"で "+e.n;if(ctx.color)title=GROUPS[ctx.color].n+"で "+e.n;
   say(`${who(p.i)}：📰 ${title}`,{wait:false,ms:1});
-  await cardReveal("EV",`<b>${title}</b><br><span style="font-size:14px;font-weight:500">${e.d}</span>`,!!NET&&!isLocal(p.i));
+  await cardReveal("EV",`<b>${title}</b><br><span style="font-size:14px;font-weight:500">${e.d}</span>`,(NET?!isLocal(p.i):p.ai));
   if(e.apply)await e.apply(p);
   if(e.state){EV=ctx;}
   render();
@@ -497,6 +499,8 @@ function render(){
         :Array.from({length:sq.h},(_,k)=>{const off=-(sq.h-1)*11+k*22;return `<circle ${vert?`cy="${off}"`:`cx="${off}"`} r="8" fill="#d7263d" stroke="#fff" stroke-width="2"/>`}).join("");
       s+=`<g pointer-events="none" transform="translate(${cx+hi[0]} ${cy+hi[1]})">${items}</g>`;}
   });
+  if(EV){const good=EV.ev.good;SQ.forEach(sq=>{const hit=evApplies(sq)||(EV.ev.state&&EV.ev.state.airZero&&sq.t==="A");if(!hit)return;const g=geo(sq.i);
+    s+=`<rect class="glow" x="${g.x+5}" y="${g.y+5}" width="${g.w-10}" height="${g.h-10}" rx="8" fill="${good?"rgba(255,212,0,.18)":"rgba(255,59,59,.18)"}" stroke="${good?"#ffd400":"#ff3b3b"}" stroke-width="9" pointer-events="none"/>`;});}
   SQ.forEach(sq=>{if(!sq.star)return;const [cx,cy]=center(sq.i);s+=`<text x="${cx}" y="${cy-18}" text-anchor="middle" font-size="30" pointer-events="none">⭐</text>`;});
   // コマ：マスの外側半分に、絵文字つきで。同じマスにいる人数で並べ方を変える
   const groupsAt={};P.forEach(p=>{if(!p.out)(groupsAt[p.pos]=groupsAt[p.pos]||[]).push(p);});
@@ -547,13 +551,14 @@ const win=document.getElementById("win"),winText=document.getElementById("winTex
 let winResolve=null;const LOG=[];
 document.getElementById("bigRoll").onclick=()=>{const pc=primaryCmd();if(pc)pc.click();};
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;
+  const cr=document.getElementById("cardRoot");if(cr&&!cr.hidden&&cr.innerHTML){const c=cr.querySelector("#cOk");if(c){e.preventDefault();c.click();}return;}
   const m=document.getElementById("modalRoot");
   if(!m.hidden){const d=m.querySelector("[data-enter]:not(:disabled)");if(d){e.preventDefault();d.click();}return;}
   if(winResolve){e.preventDefault();win.click();return;}
   const pc=primaryCmd();if(pc){e.preventDefault();pc.click();}});
 win.onclick=()=>{sfx("ok");if(winResolve){const f=winResolve;winResolve=null;win.classList.remove("wait");f();}};
 function say(html,{wait=true,ms=900}={}){
-  if(wait&&NET&&!isLocal(turn)){wait=false;ms=Math.max(ms,1600);}
+  if(wait&&(NET?!isLocal(turn):(P&&P[turn]&&P[turn].ai))){wait=false;ms=Math.max(ms,1600);}
   winText.innerHTML=html;netDirty();LOG.unshift(html.replace(/<[^>]+>/g,""));if(LOG.length>40)LOG.pop();
   if(!wait)return sleep(ms);
   win.classList.add("wait");return new Promise(res=>{winResolve=res;});
@@ -569,11 +574,11 @@ function closeModal(){const m=document.getElementById("modalRoot");m.hidden=true
 function cardReveal(kind,text,auto){
   if(NET&&NET.eng)netEmit("card",{k:kind,t:text});
   return new Promise(res=>{
-    const m=document.getElementById("modalRoot");const cc=kind==="CC";
+    let m=document.getElementById("cardRoot");if(!m){m=document.createElement("div");m.id="cardRoot";m.className="cardroot";document.body.appendChild(m);}const cc=kind==="CC";
     m.innerHTML=`<div class="cardov"><div class="card3d" id="c3d"><div class="f ${cc?'':'ch'}"><span>📰</span>世界のニュース</div><div class="b"><div class="k">EVENT</div><div class="t">${text}</div><button class="y" id="cOk" data-enter>OK</button></div></div></div>`;
     m.hidden=false;sfx("card");
     setTimeout(()=>{const el=document.getElementById("c3d");if(el){el.classList.add("flip");sfx("flip");}},500);
-    let fin=false;const done=()=>{if(fin)return;fin=true;if(document.getElementById("c3d"))closeModal();res();};
+    let fin=false;const done=()=>{if(fin)return;fin=true;m.hidden=true;m.innerHTML="";res();};
     document.getElementById("cOk").onclick=done;
     if(auto)setTimeout(done,6500);
   });
@@ -761,10 +766,11 @@ async function land(p,dice,mult=1){
     if(st.landFee){const f=st.landFee*ageN();await say(`${EV.ev.n}… −${f}万`,{wait:h,ms:900});await pay(p,f);}}
   // 一言タグ（その街のマスの仕掛け）
   if(sq.t==="P"&&sq.owner!==p.i){const tg=sq.tags||[];
-    if(tg.includes("ぼったくり")){const f=30*ageN();await say(`💸 ${sq.n}でぼったくりガイドにつかまった… ガイド代 −${f}万`,{wait:h,ms:1000});await pay(p,f);if(p.out)return;}
-    if(tg.includes("腹こわす")){p.skip=(p.skip||0)+1;await say(`🦪 ${sq.n}の屋台で腹をこわした… ${who(p.i)}は1回休み`,{wait:h,ms:1000});}
-    if(tg.includes("ビール")){p.oneDie=true;await say(`🍺 ${sq.n}のビールが安すぎた… 次の番はサイコロ1個`,{wait:h,ms:1000});}
-    if(tg.includes("人生")){const g=30*ageN();p.money+=g;sfx("coin");await say(`✨ ${sq.n}で人生が変わる体験… ＋${g}万`,{wait:h,ms:1000});}}
+    const amt=Math.round(50*ageM().fee/10)*10;
+    if(tg.includes("ぼったくり")){await say(`💸 カイロ名物【ぼったくり】：ピラミッドのツアーでぼったくられた… −${amt}万（街の仕掛け・年齢で上がる）`,{wait:h,ms:1500});await pay(p,amt);if(p.out)return;}
+    if(tg.includes("腹こわす")){p.skip=(p.skip||0)+1;await say(`🦪 セブ名物【腹こわす】：安い屋台で腹をこわした… ${who(p.i)}は次の番お休み（街の仕掛け）`,{wait:h,ms:1500});}
+    if(tg.includes("ビール")){p.oneDie=true;await say(`🍺 プラハ名物【ビール安い】：飲みすぎた… 次の番はサイコロ1個（街の仕掛け）`,{wait:h,ms:1500});}
+    if(tg.includes("人生")){p.money+=amt;sfx("coin");await say(`✨ ${sq.n}名物【人生変わった】：「${sq.q}」… ＋${amt}万（街の仕掛け・年齢で上がる）`,{wait:h,ms:1500});}}
   // 物件
   if(sq.owner<0){
     if(h){const ok=await askBuy(p,sq);if(!ok)await auction(sq);}
@@ -772,7 +778,12 @@ async function land(p,dice,mult=1){
       if(aiWantsBuy(p,sq)){p.money-=priceOf(sq);sq.owner=p.i;render();sfx("buy");await say(`${who(p.i)}：${sq.n}を ${priceOf(sq)}万で買った`,{wait:false,ms:900});}else await auction(sq);}
     return;
   }
-  if(sq.owner===p.i)return;
+  if(sq.owner===p.i){if(sq.mort)return;
+    if(sq.t==="P"&&hasMono(sq.g,p.i)&&!GROUP_SQ[sq.g].some(j=>SQ[j].mort)&&sq.h<5&&evenOK(sq,1)&&canAddHouse(sq)&&!evBlocked(sq)){const c=Math.round(hc(sq)/2);
+      if(p.money>=c){const ok=h?(await choose(p.i,`<!--deed:${sq.i}--><h2>🏠 ただいま、${sq.n}</h2><p>自分の街に帰ってきた。いまだけ<b>半額（${c}万）</b>で1段階建てられる</p>`,[["t1",`半額で建てる（${c}万）`,"y"],["t0","やめとく","",false,true]],"t0"))==="t1":p.money-c>=reserveOf(p);
+        if(ok){p.money-=c;sq.h++;render();sfx("buy");await say(`🏠 ${who(p.i)}：ただいま、${sq.n}。半額の${c}万で1段階建てた`,{wait:false,ms:1000});}}return;}
+    const g=Math.round((sq.t==="P"?sq.r[0]*2:sq.t==="A"?50:30)*ageM().rent);p.money+=g;sfx("coin");render();
+    await say(`🏠 ${who(p.i)}：ただいま、${sq.n}。地元の常連さんから ＋${g}万`,{wait:false,ms:1000});return;}
   const o=P[sq.owner];if(o.out)return;
   if(sq.mort){await say(`${sq.n}は抵当中。家賃なし`,{wait:false,ms:700});return;}
   if(sq.t==="P"&&sq.h===0&&!GROUP_SQ[sq.g].some(j=>SQ[j].h>0)){const buy=sq.p*3;
@@ -875,9 +886,9 @@ let rolled=false;
 function showMenu(){
   const p=P[turn];
   if(over)return;
-  if(p.jail&&!rolled){setCmd([["サイコロ（ゾロ目で退院）",()=>humanRoll(),"y"],[`${jailFee()}万払って退院`,async()=>{await pay(p,jailFee());p.jail=0;render();await say("退院した",{wait:false,ms:600});showMenu();},"",p.money<jailFee()],["交渉",trade]]);
+  if(p.jail&&!rolled){setCmd([["サイコロ（ゾロ目で退院）",()=>humanRoll(),"y"],[`${jailFee()}万払って退院`,async()=>{await pay(p,jailFee());p.jail=0;render();await say("退院した",{wait:false,ms:600});showMenu();},"",p.money<jailFee()],["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn]]);
     say(`${who(turn)}は入院中（${p.jail}回目）。ゾロ目か、${jailFee()}万で退院`,{wait:false,ms:1});updBig();return;}
-  if(p.jail&&rolled){setCmd([["✋ ターン終了",()=>{setCmd([]);endTurn();},"y"],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]]);updBig();return;}
+  if(p.jail&&rolled){setCmd([["✋ ターン終了",()=>{setCmd([]);endTurn();},"y"],["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]]);updBig();return;}
   if(!rolled){const items=[["🎲 サイコロ",()=>humanRoll(),"y"]];if(hasEff("slow",turn)&&!p.slowUsed)items.push(["🎲 1個で振る",()=>humanRoll(true),"acc"]);items.push(["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]);setCmd(items);say(`${who(turn)}の ばん。Enter か 🎲 で振る（その前に建てる・交渉もできる）`,{wait:false,ms:1});}
   else setCmd([["✋ ターン終了",()=>{setCmd([]);endTurn();},"y"],["🏠 建てる",showBuild,"",!canBuildAny()],["🏷 売る",listSell,"",!!p.listing||p.listCool>0],["🤝 交渉",trade],["📋 物件",showOwn],["ℹ 情報",showInfo]]);
   updBig();
