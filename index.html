@@ -326,13 +326,22 @@ function bankHouses(){return BANK.houses-housesUsed();}function bankHotels(){ret
 function canAddHouse(s){return s.h<4?bankHouses()>0:bankHotels()>0;}
 function hc(s){return s.g==="lblue"&&hasMono("lblue",s.owner)?Math.round(s.hc*0.8):s.hc;}
 const TOKENS=["✈️","🧳","🎒","👜","🗿","🍜","🌴","📸","🛶","🐘","🦀","🍺"];
-const CPUS=[{n:"かな",tok:"🧳"},{n:"るな",tok:"🎒"},{n:"えりか",tok:"👜"}];
-const PERS=[null,{reserve:400,greed:1.15,build:0.6,name:"堅実"},{reserve:150,greed:1.0,build:0.9,name:"ギャンブラー"},{reserve:300,greed:1.35,build:0.75,name:"強気"}];
+const CPU_POOL=[{n:"ゆき",tok:"🌴"},{n:"つばさ",tok:"🗿"},{n:"いちか",tok:"📸"},{n:"えりか",tok:"👜"},{n:"るな",tok:"🎒"},{n:"かな",tok:"🧳"}];
+const PERS=[null,
+  {name:"堅実",reserve:350,greed:1.1,build:0.7,cover:0.8,noise:0.12,trade:0.45,list:[1.2,1.4],depth:2,say:"うーん、それはちょっと…"},
+  {name:"ギャンブラー",reserve:100,greed:1.0,build:1,cover:0.3,noise:0.5,trade:0.6,list:[0.9,1.8],depth:1,say:"のるかそるか…もうちょい！"},
+  {name:"凄腕",reserve:200,greed:1.15,build:0.95,cover:0.6,noise:0.03,trade:0.8,list:[1.2,1.5],depth:2,say:"その条件だと、こっちが損するよね"},
+  {name:"強気",reserve:250,greed:1.35,build:0.85,cover:0.5,noise:0.15,trade:0.6,list:[1.5,1.9],depth:2,say:"甘いなぁ。"},
+  {name:"慎重",reserve:500,greed:1.2,build:0.5,cover:1.0,noise:0.1,trade:0.3,list:[1.3,1.5],depth:1,say:"もう少し考えさせて…いや、やめとく"},
+  {name:"交渉屋",reserve:250,greed:1.05,build:0.8,cover:0.6,noise:0.1,trade:1,list:[1.1,1.4],depth:2,say:"いい線いってる。あとひと押し！"},
+  {name:"建築王",reserve:150,greed:1.1,build:1,cover:0.4,noise:0.1,trade:0.6,list:[1.1,1.3],depth:2,say:"建てるお金が減るのはイヤ"},
+  {name:"気まぐれ",reserve:250,greed:1.1,build:0.8,cover:0.5,noise:0.6,trade:0.5,list:[0.8,2.0],depth:1,say:"今日はそういう気分じゃない"}];
 let lastHuman=0;
 function newGame(mode,humans,ncpu){
   humans=humans||[{n:"あなた",tok:"✈️"}];if(ncpu===undefined)ncpu=3;
   MODE=mode;startAt=Date.now();turn=0;doubles=0;over=false;
-  const usedT=new Set(humans.map(x=>x.tok));const cpuSeats=CPUS.slice(0,ncpu).map((c,k)=>{let t=c.tok;if(usedT.has(t))t=TOKENS.find(x=>!usedT.has(x));usedT.add(t);return {n:c.n,tok:t,ai:true,pers:PERS[k+1]};});
+  const usedT=new Set(humans.map(x=>x.tok));const hn=new Set(humans.map(x=>x.n));const pers=shuffle(PERS.slice(1));
+  const cpuSeats=shuffle(CPU_POOL.filter(c=>!hn.has(c.n))).slice(0,ncpu).map((c,k)=>{let t=c.tok;if(usedT.has(t))t=TOKENS.find(x=>!usedT.has(x));usedT.add(t);return {n:c.n,tok:t,ai:true,pers:pers[k%pers.length]};});
   const seats=[...humans.map(x=>({...x,ai:false,pers:null})),...cpuSeats];
   P=seats.map((x,i)=>({i,n:x.n,tok:x.tok,ai:x.ai,color:`var(--p${i})`,pos:0,money:1500,jail:0,ins:0,out:false,pers:x.pers,laps:0,slowUsed:false,infUsed:false,listing:null,listCool:0}));
   ORDER=P.map(p=>p.i);lastHuman=0;
@@ -648,7 +657,8 @@ async function land(p,dice,mult=1){
   // 物件
   if(sq.owner<0){
     if(h){const ok=await askBuy(p,sq);if(!ok)await auction(sq);}
-    else{if(aiWantsBuy(p,sq)){p.money-=priceOf(sq);sq.owner=p.i;render();sfx("buy");await say(`${who(p.i)}：${sq.n}を ${priceOf(sq)}万で買った`,{wait:false,ms:900});}else await auction(sq);}
+    else{if(p.money<priceOf(sq)&&sq.g&&sq.t==="P"&&groupCount(sq.g,p.i)===GROUP_SQ[sq.g].length-1)aiMortgageFor(p,priceOf(sq),sq.g);
+      if(aiWantsBuy(p,sq)){p.money-=priceOf(sq);sq.owner=p.i;render();sfx("buy");await say(`${who(p.i)}：${sq.n}を ${priceOf(sq)}万で買った`,{wait:false,ms:900});}else await auction(sq);}
     return;
   }
   if(sq.owner===p.i)return;
@@ -657,13 +667,15 @@ async function land(p,dice,mult=1){
   if(sq.t==="P"&&sq.h===0&&!GROUP_SQ[sq.g].some(j=>SQ[j].h>0)){const buy=sq.p*3;
     if(h&&p.money>=buy&&groupCount(sq.g,p.i)>=1){const want=(await choose(p.i,`<!--deed:${sq.i}--><p>${o.n}の街。家賃を払うか、<b>定価の3倍（${buy}万）</b>で買い取りを持ちかける？</p>`,[["t1","3倍で買い取る","y"],["t0","家賃を払う","",false,true]],"t0"))==="t1";
       if(want){let ok;
-        if(o.ai)ok=(aiValue(sq,o.i)*0.9<=buy||o.money<o.pers.reserve)&&!(groupCount(sq.g,o.i)===GROUP_SQ[sq.g].length&&o.money>o.pers.reserve);
+        if(o.ai)ok=aiEvalTrade({from:p.i,to:o.i,give:[],cash:buy,get:[sq.i],getCash:0},o.i)>0;
         else ok=(await choose(o.i,`<!--deed:${sq.i}--><h2>💰 ${p.n} → ${o.n}</h2>${NET?"":`<p class="tag">${o.n}さんが答えてください</p>`}<p>${p.n}が <b>${sq.n}</b>を <b>3倍（${buy}万）</b>で買いたいと言っている</p>`,[["t1","売る","y"],["t0","売らない"]],"t0"))==="t1";
         if(ok){p.money-=buy;o.money+=buy;sq.owner=p.i;render();sfx("buy");await say(`💰 ${o.n}「3倍なら…いいよ」 ${sq.n}を ${buy}万で買い取った！`,{wait:true});return;}
         else await say(`${o.n}「それは売れない」 断られた。家賃を払う`,{wait:true});}}
-    else if(!h&&!o.ai&&p.money-buy>=p.pers.reserve&&groupCount(sq.g,p.i)===GROUP_SQ[sq.g].length-1){
-      const ok=(await choose(o.i,`<!--deed:${sq.i}--><h2>💰 ${p.n}からの買い取り</h2><p>${p.n}が ${o.n}の <b>${sq.n}</b>を <b>定価の3倍（${buy}万）</b>で買いたいと言っている</p>`,[["t1",`売る（${buy}万）`,"y"],["t0","売らない"]],"t0"))==="t1";
-      if(ok){p.money-=buy;o.money+=buy;sq.owner=p.i;render();sfx("buy");await say(`💰 ${who(p.i)}が ${sq.n}を ${buy}万で買い取った`,{wait:true});return;}}}
+    else if(!h&&p.money>=buy&&groupCount(sq.g,p.i)>=1){const off={from:p.i,to:o.i,give:[],cash:buy,get:[sq.i],getCash:0};
+      if(p.money-buy>=reserveOf(p)*0.5&&tradeScore(off,p.i)+noiseOf(p)>40){
+        const ok=o.ai?aiEvalTrade(off,o.i)>0:(await choose(o.i,`<!--deed:${sq.i}--><h2>💰 ${p.n}からの買い取り</h2><p>${p.n}が ${o.n}の <b>${sq.n}</b>を <b>定価の3倍（${buy}万）</b>で買いたいと言っている</p>`,[["t1",`売る（${buy}万）`,"y"],["t0","売らない"]],"t0"))==="t1";
+        if(ok){p.money-=buy;o.money+=buy;sq.owner=p.i;render();sfx("buy");await say(`💰 ${who(p.i)}が ${who(o.i)}の ${sq.n}を 3倍の${buy}万で買い取った`,{wait:true});return;}
+        await say(`${who(p.i)}が ${sq.n}の3倍買い取りを持ちかけたが、${who(o.i)}は断った`,{wait:false,ms:900});}}}
   let rent=Math.round(rentOf(sq,dice)*mult*evRentMult(sq));
   if(rent===0){await say(`📰 ${sq.n}は いま家賃なし`,{wait:false,ms:700});return;}
   if(evRentMult(sq)===0.5)await say(`📰 ${sq.n}は いま家賃半額`,{wait:false,ms:600});
@@ -686,14 +698,14 @@ function askBuy(p,sq){return new Promise(res=>{
 async function auction(sq){
   let price=Math.floor(priceOf(sq)*(EV&&EV.ev.state&&EV.ev.state.auctionHalf?0.25:0.5)),leader=-1;const active=alive().map(p=>p.i);const passed=new Set();
   await say(`🔨 <b>${sq.n}</b>の競売！ ${price}万から`,{wait:false,ms:900});
-  let order=active.slice();let idx=0,guard=0;
+  let order=active.slice();let idx=0,guard=0;const lim={};
   while(active.length-passed.size>1&&guard++<200){
     const pi=order[idx%order.length];idx++;if(passed.has(pi)||pi===leader)continue;
     const p=P[pi];
-    if(p.ai){let v=aiValue(sq,pi);const inc=price<100?10:price<300?20:50;
+    if(p.ai){if(!lim[pi])lim[pi]=aiBidLimit(p,sq);let v=lim[pi];const inc=price<100?10:price<300?20:50;
       // 相手がそろってしまう物件は高くても止めにいく
-      if(sq.g&&leader>=0&&groupCount(sq.g,leader)===GROUP_SQ[sq.g].length-1)v*=1.4;
-      if(price+inc<=Math.min(v,p.money-p.pers.reserve/3)&&Math.random()<0.9){price+=inc;leader=pi;await say(`🔨 ${who(pi)}：${price}万！`,{wait:false,ms:450});}
+
+      if(price+inc<=v){price+=inc;leader=pi;await say(`🔨 ${who(pi)}：${price}万！`,{wait:false,ms:450});}
       else{passed.add(pi);}
     } else {
       const inc=price<100?10:price<300?20:50;
@@ -793,7 +805,7 @@ function listSell(){
 }
 async function checkListings(buyer){ // buyerの手番の最初に、他人の掲示を見て買うか決める
   for(const seller of P){const L=seller.listing;if(!L||seller.i===buyer.i||seller.out)continue;const s=SQ[L.sq];
-    if(buyer.ai){const v=aiValue(s,buyer.i);if(L.price<=v&&buyer.money-L.price>=buyer.pers.reserve){buyer.money-=L.price;seller.money+=L.price;s.owner=buyer.i;seller.listing=null;seller.listCool=1;render();sfx("buy");await say(`🏷 ${who(buyer.i)}が ${who(seller.i)}の ${s.n}を ${L.price}万で買った！`,{wait:!seller.ai,ms:1100});}}
+    if(buyer.ai){if(buyer.money>=L.price&&ownGain(buyer,s,L.price)+denyValue(buyer,s)*0.5+noiseOf(buyer)>0&&buyer.money-L.price>=reserveOf(buyer)*0.5){buyer.money-=L.price;seller.money+=L.price;s.owner=buyer.i;seller.listing=null;seller.listCool=1;render();sfx("buy");await say(`🏷 ${who(buyer.i)}が ${who(seller.i)}の ${s.n}を ${L.price}万で買った！`,{wait:!seller.ai,ms:1100});}}
     else if(buyer.money>=L.price){const ok=await new Promise(res=>modal(`<h2>🏷 売り物件（${buyer.n}へ）</h2><p>${seller.n}が <b>${s.n}</b>を <b>${L.price}万</b>で売りに出している（定価 ${s.p}万）</p>${deedHTML(s)}<div class="row"><button class="y" id="t1">買う</button><button id="t0">見送る</button></div>`,()=>{document.getElementById("t1").onclick=()=>{closeModal();res(true)};document.getElementById("t0").onclick=()=>{closeModal();res(false)};}));
       if(ok){buyer.money-=L.price;seller.money+=L.price;s.owner=buyer.i;seller.listing=null;seller.listCool=1;render();sfx("buy");}}
   }
@@ -802,12 +814,6 @@ function tickListing(p){ // pの手番終了時
   if(p.listCool>0)p.listCool--;
   if(p.listing){p.listing.turns--;if(p.listing.turns<=0){const s=SQ[p.listing.sq];p.listing=null;p.listCool=1;say(`🏷 ${s.n}は売れずに取り下げ`,{wait:false,ms:1});}}
 }
-function aiList(p){ // CPU：現金が心細い時、揃う見込みのない物件を1.4倍で出す
-  if(p.listing||p.listCool>0||p.money>p.pers.reserve*1.5||Math.random()>0.5)return;
-  const c=owned(p.i).filter(s=>s.t==="P"&&s.h===0&&!s.mort&&groupCount(s.g,p.i)===1&&!GROUP_SQ[s.g].some(j=>SQ[j].h>0)).sort((a,b)=>a.p-b.p)[0];
-  if(c){p.listing={sq:c.i,price:Math.round(c.p*1.4/10)*10,turns:3};}
-}
-
 // ===================== CPU =====================
 // --- 止まりやすさ（病院10からの2個ダイス分布＋移動カード補正）。出典：モノポリーの戦略 ---
 const LAND_W=(()=>{const w=new Array(40).fill(1);const two=[0,0,1,2,3,4,5,6,5,4,3,2,1];
@@ -817,64 +823,155 @@ const LAND_W=(()=>{const w=new Array(40).fill(1);const two=[0,0,1,2,3,4,5,6,5,4,
   w[30]=0;return w;})();
 const GROUP_PRI={orange:1.35,lblue:1.25,dblue:1.2,red:1.15,yellow:1.1,pink:1.05,brown:1.0,green:0.9,air:1.05,util:0.7};
 function groupLand(g){return GROUP_SQ[g].reduce((a,i)=>a+LAND_W[i],0)/GROUP_SQ[g].length;}
-function aiValue(sq,pi){ // CPUにとっての物件価値（万）
-  if(!sq.g)return sq.p;
-  const p=P[pi];const n=GROUP_SQ[sq.g].length,c=groupCount(sq.g,pi);
-  let v=sq.p*GROUP_PRI[sq.g]*(0.7+LAND_W[sq.i]/4);
-  if(sq.t==="P"){
-    if(c===n-1)v*=2.6;else if(c>0)v*=1.45;             // そろう1枚は別格
-    const others=P.filter(q=>q.i!==pi&&!q.out);
-    if(others.some(q=>groupCount(sq.g,q.i)===n-1))v*=1.5; // 相手の独占阻止
-    if(others.some(q=>groupCount(sq.g,q.i)>0&&c>0))v*=0.9; // 持ち合いは少し割引
-    // 序盤は安い色（投資効率）、終盤は家賃の絶対額
-    const monos=Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&P.some(q=>hasMono(g,q.i))).length;
-    if(monos===0&&(sq.g==="lblue"||sq.g==="orange"))v*=1.15;
-    if(monos>=2&&(sq.g==="dblue"||sq.g==="green"))v*=1.1;
+// ===================== CPU v2：盤面の価値で「3手先」まで読む =====================
+// 1手目：トレード → 2手目：手に入れた物件をエサに次のトレード → 3手目：残った現金で建てる
+// これを全部「盤面の価値（posVal）」で比べて、一番得な筋を選ぶ。
+const SUMW=LAND_W.reduce((a,b)=>a+b,0);
+const pl=i=>LAND_W[i]/SUMW*5.7; // 1周で1人がそのマスに止まる回数の目安
+function horizon(){if(MODE==="time"){const left=Math.max(0,30*60*1000-(Date.now()-startAt))/60000;return Math.max(1.2,Math.min(5,left/3));}return 5;}
+function rentAt(s,h,owner){
+  if(s.mort||owner<0)return 0;
+  if(s.t==="P"){if(h>0)return s.r[h];return hasMono(s.g,owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0];}
+  if(s.t==="A")return [25,50,100,200][groupCount("air",owner)-1]||0;
+  if(s.t==="U")return 7*(groupCount("util",owner)===2?10:4);
+  return 0;}
+function persOf(p){return (p&&p.pers)||PERS[3];}
+function worstRent(pi){let w=0;SQ.forEach(s=>{if(s.owner>=0&&s.owner!==pi&&P[s.owner]&&!P[s.owner].out)w=Math.max(w,rentOf(s,7));});return w;}
+function reserveOf(p){const pe=persOf(p);return Math.max(pe.reserve,Math.min(worstRent(p.i),700)*pe.cover);}
+function isTradable(s){return s.owner>=0&&s.h===0&&!(s.g&&GROUP_SQ[s.g]&&GROUP_SQ[s.g].some(j=>SQ[j].h>0));}
+function posVal(pi){
+  const p=P[pi];if(!p||p.out)return -1e9;
+  const pe=persOf(p);const opp=Math.max(1,alive().filter(q=>q.i!==pi).length);const H=horizon();
+  let out=0,worst=0;
+  SQ.forEach(s=>{if(s.owner>=0&&s.owner!==pi&&P[s.owner]&&!P[s.owner].out){const rr=rentOf(s,7);out+=rr*pl(s.i);if(rr>worst)worst=rr;}});
+  let val=p.money;const mine=owned(pi);const hs={};
+  mine.forEach(s=>{hs[s.i]=s.h;val+=(s.mort?s.p*0.5:s.p*0.85)+s.h*hc(s)*0.5;});
+  // 3手目：残った現金で建てたらどうなるか
+  let budget=p.money-Math.max(pe.reserve,Math.min(worst,700)*pe.cover);
+  const monos=Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&hasMono(g,pi)&&!GROUP_SQ[g].some(j=>SQ[j].mort));
+  for(let k=0;k<40&&budget>0&&monos.length;k++){
+    let best=null;
+    for(const g of monos){const js=GROUP_SQ[g];const mn=Math.min(...js.map(j=>hs[j]));
+      for(const j of js){if(hs[j]!==mn||hs[j]>=5)continue;const s=SQ[j];const c=hc(s);if(c>budget)break;
+        const gain=(s.r[hs[j]+1]-rentAt(s,hs[j],pi))*pl(j)*opp*H-c*0.5;
+        if(!best||gain/c>best.r)best={j,c,gain,r:gain/c};break;}}
+    if(!best||best.gain<=0)break;
+    hs[best.j]++;budget-=best.c;val-=best.c*0.5;}
+  let inc=0;mine.forEach(s=>{inc+=rentAt(s,hs[s.i],pi)*pl(s.i);});
+  val+=inc*opp*H;
+  // そろいそうな色の見込み
+  for(const g of Object.keys(GROUP_SQ)){if(SQ[GROUP_SQ[g][0]].t!=="P")continue;const n=GROUP_SQ[g].length,c=groupCount(g,pi);if(c===0||c===n)continue;
+    const blocked=P.some(q=>q.i!==pi&&!q.out&&groupCount(g,q.i)>0);
+    const mono=GROUP_SQ[g].reduce((a,j)=>a+SQ[j].r[3]*pl(j),0)*opp*H*0.5;
+    val+=mono*(c===n-1?(blocked?0.18:0.4):(blocked?0.04:0.12));}
+  val-=out*H;
+  if(p.money<worst)val-=(worst-p.money)*0.35; // 現金が薄い＝破産リスク
+  return val;
+}
+function simTrade(o,fn){
+  const keep=[...o.give,...o.get].map(i=>[i,SQ[i].owner]);const ma=P[o.from].money,mb=P[o.to].money;
+  o.give.forEach(i=>SQ[i].owner=o.to);o.get.forEach(i=>SQ[i].owner=o.from);
+  P[o.from].money+=(o.getCash||0)-(o.cash||0);P[o.to].money+=(o.cash||0)-(o.getCash||0);
+  try{return fn();}finally{keep.forEach(([i,w])=>SQ[i].owner=w);P[o.from].money=ma;P[o.to].money=mb;}
+}
+function tradeScore(o,pi){ // 当事者 pi から見た損得（相手が得する分は割り引く）
+  const other=o.from===pi?o.to:o.from;const me=P[pi];
+  const net=o.from===pi?(o.getCash||0)-(o.cash||0):(o.cash||0)-(o.getCash||0);
+  if(me.money+net<0)return -999;
+  const b0=posVal(pi),c0=posVal(other);
+  return simTrade(o,()=>{let s=(posVal(pi)-b0)-0.55*(posVal(other)-c0);
+    const lead=Math.max(...alive().map(q=>assets(q)));if(assets(P[other])===lead&&assets(P[other])>assets(me)*1.4)s-=200;
+    return s;});
+}
+function aiEvalTrade(offer,pi){const pe=persOf(P[pi]);return tradeScore(offer,pi)-25*pe.greed-(pe.greed-1)*120;}
+function humanLikely(offer,pi){return tradeScore(offer,pi)>40;}
+function noiseOf(p){return (Math.random()-0.5)*persOf(p).noise*220;}
+// ---- 交渉の候補づくり ----
+function genOffers(pi){
+  const p=P[pi];const res=[];const mineT=owned(pi).filter(s=>isTradable(s)&&!s.mort);
+  const others=alive().filter(q=>q.i!==pi);
+  const targets=SQ.filter(s=>s.owner>=0&&s.owner!==pi&&!P[s.owner].out&&isTradable(s)&&!s.mort&&s.t!=="U"&&(
+    (s.g&&groupCount(s.g,pi)>0)||                                                     // 自分の色
+    others.some(q=>q.i!==s.owner&&s.g&&s.t==="P"&&groupCount(s.g,q.i)===GROUP_SQ[s.g].length-1)|| // ほかの人のそろう1枚（エサ）
+    (s.t==="A")));
+  for(const t of targets){const o=P[t.owner];
+    if(p.tried&&p.tried[o.i+":"+t.i]>0&&!o.ai)continue;
+    for(const g of [[],...mineT.map(s=>[s.i])]){
+      for(const cash of [0,50,100,150,200,300,450,600]){if(cash>p.money-30)break;
+        const off={from:pi,to:o.i,give:g,cash,get:[t.i],getCash:0};
+        if(o.ai?aiEvalTrade(off,o.i)>0:humanLikely(off,o.i)){res.push(off);break;}}}}
+  return res;
+}
+function aiPlan(p){
+  const pe=persOf(p);const t1=genOffers(p.i).map(o=>({o,v:tradeScore(o,p.i)})).filter(c=>c.v>-50).sort((a,b)=>b.v-a.v);
+  let best=null;
+  for(const c of t1.slice(0,pe.depth>=2?5:8)){let v=c.v,plan=[c.o];
+    if(pe.depth>=2)simTrade(c.o,()=>{for(const o2 of genOffers(p.i)){if(o2.get[0]===c.o.get[0])continue;const v2=c.v+tradeScore(o2,p.i);if(v2>v){v=v2;plan=[c.o,o2];}}});
+    v+=noiseOf(p);if(!best||v>best.v)best={v,plan};}
+  return best;
+}
+function offerText(o){return `${o.get.map(i=>SQ[i].n).join("・")} ⇄ ${[o.cash?o.cash+"万":"",...o.give.map(i=>SQ[i].n)].filter(Boolean).join("＋")||"なし"}`;}
+async function aiTrade(p){
+  const pe=persOf(p);if(Math.random()>0.35+pe.trade*0.55)return;
+  if(p.tried)for(const k in p.tried){p.tried[k]--;if(p.tried[k]<=0)delete p.tried[k];}
+  const best=aiPlan(p);if(!best||best.v<60)return;
+  for(let k=0;k<best.plan.length;k++){let o=best.plan[k];
+    if(k>0){ // 2手目：実際の盤面で組み直す
+      if(!o.get.every(i=>SQ[i].owner===o.to)||!o.give.every(i=>SQ[i].owner===p.i))return;
+      if(tradeScore(o,p.i)<30)return;}
+    const to=P[o.to];const ok=to.ai?aiEvalTrade(o,to.i)>0:await humanEvalTrade(o);
+    if(ok){await applyTrade(o);await say(`🤝 ${who(p.i)}と${who(to.i)}の取引成立：${offerText(o)}${k===0&&best.plan.length>1?"（次の一手へ）":""}`,{wait:true});}
+    else{if(!to.ai){p.tried=p.tried||{};p.tried[to.i+":"+o.get[0]]=4;}await say(`${who(p.i)}が${who(to.i)}に ${SQ[o.get[0]].n}の交渉をもちかけたが、断られた`,{wait:false,ms:900});return;}
   }
-  if(sq.t==="A")v*=1+0.4*c;
-  if(sq.t==="U")v*=c?1.2:0.8;
-  return Math.round(v*p.pers.greed);
 }
-function aiWantsBuy(p,sq){
-  const v=aiValue(sq,p.i);
-  if(p.money<priceOf(sq))return false;
-  if(sq.g==="green"&&groupCount("green",p.i)===0&&p.money-sq.p<p.pers.reserve*1.5)return false; // 緑は競売でよい
-  return p.money-sq.p>=p.pers.reserve*0.4||v>sq.p*1.6;
-}
-function aiJailStay(p){ // 相手の独占に家が建っていたら病院に居座る
-  const danger=SQ.some(s=>s.owner>=0&&s.owner!==p.i&&!P[s.owner].out&&s.h>=3);
-  return danger&&p.jail<3;
-}
+// ---- 買う・競売・売り物件・3倍買い取り ----
+function ownGain(p,sq,price){ // sq を price で手に入れたときの損得
+  const b0=posVal(p.i);const ow=sq.owner;sq.owner=p.i;p.money-=price;const b1=posVal(p.i);sq.owner=ow;p.money+=price;return b1-b0;}
+function denyValue(p,sq){let d=0;if(!sq.g||sq.t!=="P")return 0;alive().forEach(q=>{if(q.i!==p.i&&groupCount(sq.g,q.i)===GROUP_SQ[sq.g].length-1)d=Math.max(d,sq.p*0.9);});return d;}
+function aiWantsBuy(p,sq){const price=priceOf(sq);if(p.money<price)return false;return ownGain(p,sq,price)+denyValue(p,sq)*0.6+noiseOf(p)>0;}
+function aiMortgageFor(p,need,keepG){ // 足りない時、いらない物件を抵当に（家なし・独占でない安い順）
+  const c=owned(p.i).filter(s=>!s.mort&&s.h===0&&!(s.g&&hasMono(s.g,p.i))&&s.g!==keepG).sort((a,b)=>a.p-b.p);
+  for(const s of c){if(p.money>=need)break;s.mort=true;p.money+=s.p/2;}return p.money>=need;}
+function aiBidLimit(p,sq){const v=ownGain(p,sq,0)+denyValue(p,sq);return Math.min(v*(0.85+Math.random()*0.3)+noiseOf(p),p.money-Math.min(80,persOf(p).reserve/4));}
+function aiJailStay(p){return SQ.some(s=>s.owner>=0&&s.owner!==p.i&&!P[s.owner].out&&s.h>=3);}
+function aiList(p){const pe=persOf(p);if(p.listing||p.listCool>0)return;
+  const need=p.money<reserveOf(p);if(Math.random()>(need?0.7:0.12)*(0.5+pe.trade/2))return;
+  let best=null;const b0=posVal(p.i);
+  owned(p.i).filter(s=>isTradable(s)&&!s.mort).forEach(s=>{s.owner=-1;const loss=b0-posVal(p.i);s.owner=p.i;const r=loss/s.p;if(!best||r<best.r)best={s,r};});
+  if(!best||best.r>1.6)return;
+  const [lo,hi]=pe.list;const m=lo+Math.random()*(hi-lo);p.listing={sq:best.s.i,price:Math.max(10,Math.round(best.s.p*m/10)*10),turns:3};}
+// ---- CPUのターン ----
 async function aiTurn(){
   const p=P[turn];
-  await say(`${who(turn)}の ばん`,{wait:false,ms:450});
-  await aiTrade(p);await aiBuild(p);
+  await say(`${who(turn)}の ばん（${persOf(p).name}）`,{wait:false,ms:450});
+  await aiTrade(p);if(p.out||over)return;await aiBuild(p);
   let again=true,rolls=0;
+  if(p.jail&&!aiJailStay(p)&&p.money-50>reserveOf(p)){await pay(p,50);p.jail=0;await say(`${who(turn)}：50万払って退院`,{wait:false,ms:700});}
   while(again&&!p.out&&rolls++<3){
     let d1=r(1,6),d2=r(1,6);
     if(!p.jail&&hasMono("orange",p.i)&&!p.slowUsed){const far=[7,8,9,10,11,12].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});const near=[1,2,3,4,5,6].some(d=>{const s=SQ[(p.pos+d)%40];return s.owner>=0&&s.owner!==p.i&&rentOf(s,7)>=150;});if(far&&!near){p.slowUsed=true;d2=0;await say(`${who(turn)}：🏛 ゆっくり旅でサイコロ1個`,{wait:false,ms:700});}}
-    if(p.jail){
-      if(p.ins){p.ins--;p.jail=0;await say(`${who(turn)}：旅行保険で退院`,{wait:false,ms:700});}
-      else if(d1===d2){p.jail=0;await say(`${who(turn)}：ゾロ目で退院`,{wait:false,ms:700});}
-      else if(!aiJailStay(p)&&(p.jail>=3||p.money>400)){await pay(p,50);p.jail=0;await say(`${who(turn)}：50万払って退院`,{wait:false,ms:700});}
-      else{p.jail++;await say(`${who(turn)}：入院中…`,{wait:false,ms:600});break;}
-    }
     await diceAnim(d1,d2);
     await say(`${who(turn)}：<span class="dice">${d1}</span><span class="dice">${d2}</span> ＝ ${d1+d2}`,{wait:false,ms:500});
-    if(d1===d2){doubles++;if(doubles>=3){await say(`${who(turn)}：ゾロ目3回でメンブレ、病院へ`,{wait:false,ms:900});toJail(p);break;}}
+    if(p.jail){ // 人間と同じ：ゾロ目で退院、3回はずれたら50万払って進む
+      if(d1===d2){p.jail=0;await say(`${who(turn)}：ゾロ目で退院`,{wait:false,ms:700});}
+      else{p.jail++;if(p.jail>3){await say(`${who(turn)}：3回目… 50万払って退院`,{wait:false,ms:800});await pay(p,50);p.jail=0;if(p.out)break;}
+        else{await say(`${who(turn)}：入院中…`,{wait:false,ms:600});break;}}}
+    else if(d1===d2){doubles++;if(doubles>=3){await say(`${who(turn)}：ゾロ目3回でメンブレ、病院へ`,{wait:false,ms:900});toJail(p);break;}}
     await step(p,d1+d2);
     again=d1===d2&&d2>0&&!p.jail;
   }
+  if(!p.out&&!over)await aiBuild(p); // 動いたあとも建てる（人間と同じく、いつでも）
   await endTurn();
 }
+
 async function aiBuild(p){
   const groups=Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&hasMono(g,p.i)&&!GROUP_SQ[g].some(j=>SQ[j].mort));
-  for(const s of owned(p.i)){if(s.mort&&p.money-Math.ceil(s.p*0.55)>p.pers.reserve*1.5){s.mort=false;p.money-=Math.ceil(s.p*0.55);}}
+  for(const s of owned(p.i)){if(s.mort&&p.money-Math.ceil(s.p*0.55)>reserveOf(p)*1.5){s.mort=false;p.money-=Math.ceil(s.p*0.55);}}
   // 目標軒数：3軒理論。暖色は4〜5、紺は3で止める、安い色は在庫を食う（家止め）
   const target=g=>({orange:4,red:4,yellow:4,lblue:4,pink:3,brown:4,dblue:3,green:3}[g]||3);
   // 現金の残し方：相手の最大家賃に備える
   const worst=Math.max(100,...SQ.filter(s=>s.owner>=0&&s.owner!==p.i&&!P[s.owner].out).map(s=>rentOf(s,7)));
-  const reserve=Math.max(p.pers.reserve,Math.min(worst,600));
+  const reserve=reserveOf(p);
   let built=0;
   for(let k=0;k<16;k++){
     let best=null;
@@ -890,55 +987,12 @@ async function aiBuild(p){
   }
   if(built){render();await say(`${who(p.i)}：${built}段階 建てた 🏨`,{wait:false,ms:900});}
 }
-// 交渉（CPU→だれか）
-async function aiTrade(p){
-  if(Math.random()>0.55)return;
-  const others=P.filter(q=>q.i!==p.i&&!q.out);
-  // 1) そろう1枚を狙う（優先度の高い色から）
-  const want=Object.keys(GROUP_SQ).filter(g=>SQ[GROUP_SQ[g][0]].t==="P"&&groupCount(g,p.i)===GROUP_SQ[g].length-1).sort((a,b)=>GROUP_PRI[b]*groupLand(b)-GROUP_PRI[a]*groupLand(a));
-  for(const g of want){
-    const target=GROUP_SQ[g].map(j=>SQ[j]).find(s=>s.owner>=0&&s.owner!==p.i&&!P[s.owner].out&&s.h===0);if(!target)continue;
-    const o=P[target.owner];
-    // 2) 相手にもそろう1枚を渡せるなら「色の交換」（積極交渉）
-    const swap=owned(p.i).find(s=>s.g&&s.g!==g&&s.h===0&&!s.mort&&s.t==="P"&&groupCount(s.g,o.i)===GROUP_SQ[s.g].length-1&&GROUP_PRI[s.g]*groupLand(s.g)<=GROUP_PRI[g]*groupLand(g)*1.1);
-    let offer;
-    if(swap){const diff=Math.max(0,Math.round((aiValue(target,p.i)*0.6-aiValue(swap,o.i)*0.6)/10)*10);offer={from:p.i,to:o.i,give:[swap.i],cash:Math.min(diff,Math.max(0,p.money-p.pers.reserve)),get:[target.i],getCash:0};}
-    else{const cash=Math.round(target.p*(o.ai?1.7:2.0)/10)*10;if(p.money-cash<p.pers.reserve)continue;
-      const sweet=owned(p.i).find(s=>s.g&&s.g!==g&&s.h===0&&!s.mort&&groupCount(s.g,p.i)===1&&groupCount(s.g,o.i)>0&&groupCount(s.g,o.i)<GROUP_SQ[s.g].length-1);
-      offer={from:p.i,to:o.i,give:sweet?[sweet.i]:[],cash,get:[target.i],getCash:0};}
-    const ok=o.ai?aiEvalTrade(offer,o.i)>0:await humanEvalTrade(offer);
-    if(ok){await applyTrade(offer);await say(`🤝 ${who(p.i)}と${who(o.i)}の取引成立：${target.n} ⇄ ${offer.cash?offer.cash+"万":""}${offer.give.length?(offer.cash?"＋":"")+SQ[offer.give[0]].n:""}`,{wait:true});}
-    else await say(`${who(p.i)}が${who(o.i)}に ${target.n}の交渉をもちかけたが、断られた`,{wait:false,ms:900});
-    return;
-  }
-  // 3) 出遅れたら航空会社を集める
-  if(owned(p.i).filter(s=>s.t==="P").length<=2&&groupCount("air",p.i)>=2){
-    const t=SQ.filter(s=>s.t==="A"&&s.owner>=0&&s.owner!==p.i&&!P[s.owner].out)[0];if(!t)return;const o=P[t.owner];const cash=o.ai?300:350;if(p.money-cash<p.pers.reserve)return;
-    const offer={from:p.i,to:o.i,give:[],cash,get:[t.i],getCash:0};const ok=o.ai?aiEvalTrade(offer,o.i)>0:await humanEvalTrade(offer);
-    if(ok){await applyTrade(offer);await say(`🤝 ${who(p.i)}が ${t.n}を ${cash}万で買い取った`,{wait:true});}
-  }
-}
-function aiEvalTrade(offer,pi){ // pi にとっての損得（正なら受ける）
-  const p=P[pi];const isTo=offer.to===pi;
-  const getS=(isTo?offer.give:offer.get).map(i=>SQ[i]),giveS=(isTo?offer.get:offer.give).map(i=>SQ[i]);
-  const getC=isTo?offer.cash:offer.getCash,giveC=isTo?offer.getCash:offer.cash;
-  // 仮に移したときの価値
-  let gain=getC-giveC;
-  giveS.forEach(s=>{gain-=aiValue(s,pi)*1.1;});
-  giveS.forEach(s=>s.owner=-99);getS.forEach(s=>{gain+=aiValue(s,pi);});
-  giveS.forEach(s=>s.owner=pi);
-  if(p.money+gain<0)return -999;
-  // 相手が独占できるなら減点（自分もそろうなら相殺＝色の交換はOK）
-  const other=isTo?offer.from:offer.to;const iMono=getS.some(s=>s.g&&groupCount(s.g,pi)===GROUP_SQ[s.g].length-1);
-  giveS.forEach(s=>{if(s.g&&groupCount(s.g,other)===GROUP_SQ[s.g].length-1){const oLand=GROUP_PRI[s.g]*groupLand(s.g);gain-=iMono?s.p*0.3*oLand:s.p*1.6*oLand;}});
-  // 独走している相手には売らない（終盤の協力）
-  const lead=Math.max(...P.filter(q=>!q.out).map(q=>assets(q)));if(assets(P[other])===lead&&assets(P[other])>assets(p)*1.5)gain-=300;
-  return gain-20*p.pers.greed;
-}
 async function humanEvalTrade(offer){
   const f=P[offer.from],to=P[offer.to];
   const share=i=>{const s=SQ[i];if(!s.g)return "";return `<small class="tag">${GROUPS[s.g].n}：${P.map(q=>`${q.n} ${groupCount(s.g,q.i)}`).join("／")} ／全${GROUP_SQ[s.g].length}</small>`};
-  const html=`<h2>🤝 ${f.n} → ${to.n}への交渉</h2>${humans().length>1&&!NET?`<p class="tag">${to.n}さんが答えてください</p>`:""}<p>${f.n}が <b>${offer.get.map(i=>SQ[i].n).join("・")}</b> を欲しがっている</p>${offer.get.map(share).join("<br>")}${offer.give.length?`<p>${to.n}がもらう：${offer.give.map(i=>SQ[i].n).join("・")}</p>${offer.give.map(share).join("<br>")}`:""}<p>代わりに：<b>${offer.cash?offer.cash+"万":""}${offer.give.length?(offer.cash?"＋":"")+offer.give.map(i=>SQ[i].n).join("・"):""}${!offer.cash&&!offer.give.length?"なし":""}</b></p>${offer.getCash?`<p>さらに ${to.n}が払う：<b>${offer.getCash}万</b></p>`:""}${offer.get.map(i=>`<!--deed:${i}-->`).join("")}`;
+  const getL=[...(offer.cash?[offer.cash+"万"]:[]),...offer.give.map(i=>SQ[i].n)].join("＋")||"なし";
+  const giveL=[...offer.get.map(i=>SQ[i].n),...(offer.getCash?[offer.getCash+"万"]:[])].join("＋")||"なし";
+  const html=`<h2>🤝 ${f.n} → ${to.n}への交渉</h2>${humans().length>1&&!NET?`<p class="tag">${to.n}さんが答えてください</p>`:""}<p>${to.n}が<b>もらう</b>：<b>${getL}</b></p>${offer.give.map(share).join("<br>")}<p>${to.n}が<b>出す</b>：<b>${giveL}</b></p>${offer.get.map(share).join("<br>")}${[...offer.get,...offer.give].map(i=>`<!--deed:${i}-->`).join("")}`;
   const btns=[["t1","受ける","y"],["t2","逆オファー"],["t0","断る"]];
   const a=await choose(to.i,html,btns,"t0");
   if(a==="t1")return true;
@@ -992,12 +1046,18 @@ async function proposeTrade(offer){ // offer.from が offer.to に提案（エ�
     if(ok){await applyTrade(offer);await say(`🤝 ${o.n}が受けた。取引成立`,{wait:true});}else await say(`🤝 ${o.n}は断った`,{wait:true});return;}
   const v=aiEvalTrade(offer,o.i);
   if(v>0){await applyTrade(offer);await say(`🤝 ${o.n}「いいよ、それで！」 取引成立`,{wait:true});return;}
-  const need=Math.ceil(-v/10)*10;
-  const lines={"堅実":"うーん、それはちょっと…","ギャンブラー":"のるかそるか…もうちょい！","強気":"甘いなぁ。"}[o.pers.name]||"うーん…";
-  if(need<=600&&me.money>=offer.cash+need){
-    const ok=(await choose(me.i,`<h2>🤝 ${o.n}の返事</h2><p>「${lines}」</p><p>あと <b>${need}万</b> 足してくれたら受ける、とのこと</p>`,[["t1",`${need}万足す`,"y"],["t0","やめる"]],"t0"))==="t1";
-    if(ok){offer.cash+=need;await applyTrade(offer);await say(`🤝 取引成立（＋${need}万）`,{wait:true});}
-  } else await say(`${o.n}「${lines}」 断られた`,{wait:true});
+  // CPUの逆オファー：現金を足す／物件を1つ足す／欲しい物件を1つ減らす から、あなたに一番やさしい案
+  const cands=[];
+  for(const add of [50,100,150,200,300,450,600]){const c={...offer,cash:offer.cash+add};if(me.money>=c.cash&&aiEvalTrade(c,o.i)>0){cands.push(c);break;}}
+  owned(me.i).filter(s=>isTradable(s)&&!s.mort&&!offer.give.includes(s.i)).forEach(s=>{const c={...offer,give:[...offer.give,s.i]};if(aiEvalTrade(c,o.i)>0)cands.push(c);});
+  if(offer.get.length>1)offer.get.forEach(i=>{const c={...offer,get:offer.get.filter(x=>x!==i)};if(aiEvalTrade(c,o.i)>0)cands.push(c);});
+  const line=persOf(o).say||"うーん…";
+  if(!cands.length){await say(`${o.n}「${line}」 断られた`,{wait:true});return;}
+  cands.sort((a,b)=>tradeScore(b,me.i)-tradeScore(a,me.i));const c=cands[0];
+  await say(`${o.n}「${line} それなら、こうしない？」`,{wait:false,ms:900});
+  const back={from:o.i,to:me.i,give:c.get,cash:c.getCash||0,get:c.give,getCash:c.cash||0};
+  const ok=await humanEvalTrade(back);
+  if(ok){await applyTrade(back);await say(`🤝 ${o.n}の案で取引成立：${offerText(back)}`,{wait:true});}
 }
 function canBuildAny(){return Object.keys(GROUP_SQ).some(g=>SQ[GROUP_SQ[g][0]].t==="P"&&hasMono(g,turn));}
 function showBuild(){
@@ -1026,7 +1086,7 @@ function finish(reason){
   clearSave();
   const hs=humans();let title;
   if(hs.length>1)title=`🏆 ${rk[0].p.tok} ${rk[0].p.n} の勝ち`;
-  else{const me=hs[0];const you=rk.findIndex(x=>x.p===me)+1;title=me.out?"🧳 破産した旅人":you===1?"🏆 世界を手にした旅人":you===2?"✈ ビジネスクラスの旅人":"🎒 バックパッカー";}
+  else if(!hs[0])title="🏁 決着";else{const me=hs[0];const you=rk.findIndex(x=>x.p===me)+1;title=me.out?"🧳 破産した旅人":you===1?"🏆 世界を手にした旅人":you===2?"✈ ビジネスクラスの旅人":"🎒 バックパッカー";}
   modal(`<h2>${reason||"決着"}</h2><p style="font-size:18px;font-weight:800">${title}</p>${rk.map((x,i)=>`<div class="rank"><span>${i+1}位 ${x.p.n}</span><span>${x.a<0?"破産":yen(x.a)}<br><small>物件${owned(x.p.i).length}件</small></span></div>`).join("")}<div class="row"><button class="y" id="again" data-enter>もう一回</button></div>`,()=>document.getElementById("again").onclick=()=>{closeModal();netLeave();titleScreen();});
 }
 function titleScreen(){
@@ -1041,7 +1101,7 @@ function titleScreen(){
     ${sv?`<button class="y" id="cont" style="width:100%;margin-bottom:8px" data-enter>▶ 続きから<br><small>${sv.P.find(p=>p.i===sv.turn)?.n||""}の番から・${new Date(sv.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}保存</small></button>`:""}
     <p class="tag">モード</p><div class="seg"><button data-mode="time" class="${st.mode==="time"?"on":""}">30分・総資産勝負</button><button data-mode="last" class="${st.mode==="last"?"on":""}">最後の1人まで</button></div>
     <p class="tag">人間（1台を回す）</p><div class="seg">${[1,2,3,4].map(n=>`<button data-nh="${n}" class="${st.nh===n?"on":""}">${n}人</button>`).join("")}</div>
-    <p class="tag">CPU（かな・るな・えりか）</p><div class="seg">${[0,1,2,3].map(n=>`<button data-nc="${n}" class="${st.nc===n?"on":""}" ${n<minC||n>maxC?"disabled":""}>${n}人</button>`).join("")}</div>
+    <p class="tag">CPU（ゆき・つばさ・いちか・えりか・るな・かなから ランダム。性格もランダム）</p><div class="seg">${[0,1,2,3].map(n=>`<button data-nc="${n}" class="${st.nc===n?"on":""}" ${n<minC||n>maxC?"disabled":""}>${n}人</button>`).join("")}</div>
     <p class="tag">名前とコマ</p>${humanRows}
     <details><summary class="tag">ルール</summary><p>サイコロで盤をまわり、止まった街を買う。人の街に止まると家賃。同じ色をそろえると家賃2倍＋ホテルが建つ。買わない街は<b>競売</b>。CPUは性格が違って、向こうからも<b>交渉</b>してくる。所持金1500万、給料200万（1周目400万）。<br>🎨 <b>エリア効果</b>：色をそろえるとその色だけの効果<br>📰 <b>イベントマス</b>：世界のニュースが1周つづく<br>🏷 <b>売りに出す</b>：好きな値段で3ターン掲示<br>💰 <b>3倍買い取り</b>：同じ色を持ってる街に止まったら、定価の3倍で買い取りを持ちかけられる<br>⌨ Enter／🎲ボタンでサイコロ・ターン終了</p></details>
     <div class="row"><button class="y" id="start" ${sv?"":"data-enter"}>${sv?"新しく始める":"スタート"}</button></div>
