@@ -241,7 +241,7 @@ const SQ=[
 ];
 const N=40;
 const EMO={エルニド:"🛶",プーケット:"🏖",カッパドキア:"🎈",ウィーン:"🎻",アンマン:"🏜",シャルムエルシェイク:"🤿",ベトナム航空:"✈",ヴァージン:"✈",セブ島:"🏝",フーコック:"🦐",バンコク:"🛺",チェンマイ:"🐘",クアラルンプール:"🏙",ソウル:"🍗",釜山:"🦀",香港:"🥟",カイロ:"🐪",イスタンブール:"🕌",プラハ:"🍺",ブダペスト:"🛥",バリ島:"🌺",ピピ島:"🛶",ドバイ:"🏗",サントリーニ:"🌅",ドゥブロブニク:"🏰",パリ:"🗼",ロンドン:"🎡",アマルフィ:"🍋",ニューヨーク:"🗽",ハワイ:"🌴",JAL:"✈",カタール航空:"✈",エティハド航空:"✈",エミレーツ航空:"✈",マイルプログラム:"🎫",クレカポイント:"💳"};
-SQ.forEach((s,i)=>{s.i=i;s.owner=-1;s.e=EMO[s.n]||"";s.h=0;s.mort=false;s.hc=i<10?50:i<20?100:i<30?150:200;s.unsold=0;});
+SQ.forEach((s,i)=>{s.i=i;s.p0=s.p;s.owner=-1;s.e=EMO[s.n]||"";s.h=0;s.mort=false;s.hc=i<10?50:i<20?100:i<30?150:200;s.unsold=0;});
 const GROUP_SQ={};SQ.forEach(s=>{if(s.g){(GROUP_SQ[s.g]=GROUP_SQ[s.g]||[]).push(s.i);}});
 // ===================== イベント（カードの代わり。イベントマスで起きる・効果は1周） =====
 const SIDE_N=["アジア","中東・東欧","リゾート","ヨーロッパ"];
@@ -266,6 +266,34 @@ const EVENTS=[
  {k:"地形",n:"火山噴火",d:"島の街は1周、家賃半額",good:false,terr:"島",state:{block:true}},
  {k:"地形",n:"サメ出没",d:"海沿いの街に止まると30万の救急代（1周）",good:false,terr:"海",state:{landFee:30}},
  {k:"地形",n:"大雪",d:"山の街の家賃が1周2倍（スキー客）",good:true,terr:"山",state:{rentMult:2}},
+ {k:"世界",n:"物々交換フェス",d:"全員、右どなりへ物件を1つランダムに渡す（色がそろっていない街と航空会社だけ）",good:true,apply:async()=>{
+   const al=ORDER.map(i=>P[i]).filter(q=>!q.out);if(al.length<2)return;
+   const ok=q=>owned(q.i).filter(s=>s.h===0&&((s.t==="P"&&!hasMono(s.g,q.i))||s.t==="A"));
+   const moves=al.map((q,k)=>{const c=ok(q);return c.length?{s:pick(c),from:q,to:al[(k+1)%al.length]}:null;}).filter(Boolean);
+   if(!moves.length){await say(`🔀 だれも渡せる物件がなかった`,{wait:true});return;}
+   moves.forEach(m=>{m.s.owner=m.to.i;if(m.from.listing&&m.from.listing.sq===m.s.i)m.from.listing=null;});render();sfx("buy");
+   await say(`🔀 ${moves.map(m=>`${m.from.n}の${m.s.n}→${m.to.n}`).join("、")}`,{wait:true});}},
+ {k:"世界",n:"オーバーブッキング",d:"全員のコマの位置がシャッフル（入院中の人はそのまま）",good:false,apply:async()=>{
+   const al=alive().filter(q=>!q.jail);const pos=shuffle(al.map(q=>q.pos));al.forEach((q,k)=>q.pos=pos[k]);render();
+   await say(`🛫 席がぐちゃぐちゃ… 全員の位置が入れ替わった`,{wait:true});}},
+ {k:"運",n:"バズった",d:"総資産が最下位の人に＋200万",good:true,apply:async()=>{
+   const q=alive().slice().sort((a,b)=>assets(a)-assets(b))[0];q.money+=200;sfx("coin");render();await say(`📸 ${who(q.i)}の投稿がバズった！ ＋200万`,{wait:true});}},
+ {k:"運",n:"ゆきのお土産",d:"総資産1位の人から最下位の人へ100万",good:true,apply:async()=>{
+   const al=alive().slice().sort((a,b)=>assets(b)-assets(a));if(al.length<2)return;const top=al[0],low=al[al.length-1];
+   await say(`🎁 ${who(top.i)}から ${who(low.i)}へ、お土産代 100万`,{wait:true});await payTo(top,low,100);render();}},
+ {k:"運",n:"カード不正利用",d:"所持金1位の人の現金が1割減る",good:false,apply:async()=>{
+   const q=alive().slice().sort((a,b)=>b.money-a.money)[0];const a=Math.floor(Math.max(q.money,0)*0.1);q.money-=a;sfx("pay");render();
+   await say(`💳 ${who(q.i)}のカードが不正利用された… −${a}万`,{wait:true});}},
+ {k:"運",n:"ラスベガス帰り",d:"全員サイコロ勝負。一番大きい目の人が全員から50万",good:true,apply:async()=>{
+   let pl=alive();let res=[];for(let t=0;t<5;t++){res=pl.map(q=>({q,d:r(1,6)+r(1,6)}));const mx=Math.max(...res.map(x=>x.d));const top=res.filter(x=>x.d===mx);if(top.length===1)break;pl=top.map(x=>x.q);}
+   const w=res.slice().sort((a,b)=>b.d-a.d)[0].q;
+   await say(`🎰 ${res.map(x=>`${x.q.n} ${x.d}`).join("／")} → ${who(w.i)}の勝ち！ 全員から50万`,{wait:true});
+   for(const q of alive()){if(q.i!==w.i)await payTo(q,w,50);}render();}},
+ {k:"テーマ",n:"ミシュラン獲得",d:"ランダムな街1つに⭐。その街の家賃がずっと1.5倍",good:true,apply:async()=>{
+   const c=SQ.filter(s=>s.t==="P"&&!s.star);if(!c.length)return;const t=pick(c);t.star=true;render();sfx("coin");
+   await say(`⭐ <b>${t.n}</b>がミシュランを獲得！ 家賃がずっと1.5倍${t.owner>=0?`（持ち主：${P[t.owner].n}）`:""}`,{wait:true});}},
+ {k:"世界",n:"ゆきの貸し切りツアー",d:"全員、引いた人のマスに集合（入院中の人はそのまま）",good:true,apply:async(p)=>{
+   alive().forEach(q=>{if(!q.jail)q.pos=p.pos;});render();await say(`🎟 ゆきの貸し切りツアー！ 全員 ${who(p.i)}のところに集合`,{wait:true});}},
 ];
 let EV=null; // {ev, left, side, color, terr}
 function evApplies(s){if(!EV)return false;const e=EV.ev;
@@ -294,7 +322,7 @@ async function fireEvent(p){
   let title=e.n;if(ctx.side!==undefined)title=SIDE_N[ctx.side]+"で "+e.n;if(ctx.color)title=GROUPS[ctx.color].n+"で "+e.n;
   say(`${who(p.i)}：📰 ${title}`,{wait:false,ms:1});
   await cardReveal("EV",`<b>${title}</b><br><span style="font-size:14px;font-weight:500">${e.d}</span>`,!!NET&&!isLocal(p.i));
-  if(e.apply)await e.apply();
+  if(e.apply)await e.apply(p);
   if(e.state){EV=ctx;}
   render();
 }
@@ -310,7 +338,7 @@ const groupCount=(g,pi)=>GROUP_SQ[g].filter(i=>SQ[i].owner===pi).length;
 const hasMono=(g,pi)=>groupCount(g,pi)===GROUP_SQ[g].length;
 function rentOf(s,dice){
   if(s.mort||s.owner<0)return 0;
-  if(s.t==="P"){if(s.h>0)return s.r[s.h];return hasMono(s.g,s.owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0];}
+  if(s.t==="P"){const st=s.star?1.5:1;if(s.h>0)return Math.round(s.r[s.h]*st);return Math.round((hasMono(s.g,s.owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0])*st);}
   if(s.t==="A"){const n=groupCount("air",s.owner);return [25,50,100,200][n-1];}
   if(s.t==="U"){const n=groupCount("util",s.owner);return dice*(n===2?10:4);}
   return 0;
@@ -345,7 +373,7 @@ function newGame(mode,humans,ncpu){
   const seats=[...humans.map(x=>({...x,ai:false,pers:null})),...cpuSeats];
   P=seats.map((x,i)=>({i,n:x.n,tok:x.tok,ai:x.ai,color:`var(--p${i})`,pos:0,money:1500,jail:0,ins:0,out:false,pers:x.pers,laps:0,slowUsed:false,infUsed:false,listing:null,listCool:0}));
   ORDER=P.map(p=>p.i);lastHuman=0;
-  SQ.forEach(s=>{s.owner=-1;s.h=0;s.mort=false;});
+  SQ.forEach(s=>{s.owner=-1;s.h=0;s.mort=false;s.star=false;s.unsold=0;if(s.p0)s.p=s.p0;});
   EV=null;
 }
 function alive(){return P.filter(p=>!p.out);}
@@ -417,6 +445,7 @@ function render(){
         :Array.from({length:sq.h},(_,k)=>{const off=-(sq.h-1)*11+k*22;return `<circle ${vert?`cy="${off}"`:`cx="${off}"`} r="8" fill="#d7263d" stroke="#fff" stroke-width="2"/>`}).join("");
       s+=`<g pointer-events="none" transform="translate(${cx+hi[0]} ${cy+hi[1]})">${items}</g>`;}
   });
+  SQ.forEach(sq=>{if(!sq.star)return;const [cx,cy]=center(sq.i);s+=`<text x="${cx}" y="${cy-18}" text-anchor="middle" font-size="30" pointer-events="none">⭐</text>`;});
   // コマ：マスの外側半分に、絵文字つきで。同じマスにいる人数で並べ方を変える
   const groupsAt={};P.forEach(p=>{if(!p.out)(groupsAt[p.pos]=groupsAt[p.pos]||[]).push(p);});
   Object.entries(groupsAt).forEach(([pos,ps])=>{const g=geo(+pos);const [cx,cy]=center(+pos);const vert=g.side===1||g.side===3;
@@ -491,6 +520,7 @@ function deedHTML(sq,opts={}){
   if(sq.t==="P"){const names=["家賃","★1","★2","★3","★4","5つ星ホテル"];rows=sq.r.map((v,k)=>`<tr class="${sq.owner>=0&&((sq.h===k&&k>0)||(k===0&&sq.h===0))?'cur':''}"><td>${names[k]}${k===0?"（独占で2倍）":""}</td><td>${v}万</td></tr>`).join("")+`<tr><td>ホテル建設費（1段階）</td><td>${sq.hc}万</td></tr>`;}
   if(sq.t==="A")rows=[1,2,3,4].map(k=>`<tr><td>${k}社所有</td><td>${[25,50,100,200][k-1]}万</td></tr>`).join("");
   if(sq.t==="U")rows=`<tr><td>1つ所有</td><td>サイコロ×4</td></tr><tr><td>2つ所有</td><td>サイコロ×10</td></tr>`;
+  if(sq.star)rows=`<tr><td colspan="2" style="color:#b8860b;font-weight:800">⭐ ミシュラン獲得：家賃1.5倍（ずっと）</td></tr>`+rows;
   const own=sq.owner>=0?`<tr><td>所有者</td><td style="color:${P[sq.owner].color}">${P[sq.owner].n}${sq.mort?"（抵当中）":""}</td></tr>`:"";
   const nowRent=sq.owner>=0&&!sq.mort?rentOf(sq,7):null;
   return `<div class="deed"><div class="band ${light?'light':''}" style="background:${col}">${sq.e} ${sq.n}</div>${sq.img?`<div class="photo"><img src="${IMG[sq.img]}" alt=""></div>`:`<div class="photo post" style="background:linear-gradient(135deg,${col},#222)">${sq.e}</div>`}${nowRent!==null?`<div class="now"><span>いまの${sq.t==="A"?"使用料":sq.t==="U"?"ポイント代（サイコロ7で）":"家賃"}</span><b>${nowRent}万</b></div>`:""}${sq.q?`<div class="q">「${sq.q}」</div>`:""}${sq.sc?`<div class="sc">${Object.entries(sq.sc).map(([k,v])=>`<span>${k} ${v}</span>`).join("")}</div>`:""}${sq.g&&GROUPS[sq.g].eff?`<div class="q" style="background:#fff3c4"><b>独占効果「${GROUPS[sq.g].eff}」</b>：${GROUPS[sq.g].effd}</div>`:""}<table><tr><td>価格</td><td>${sq.p}万${sq.unsold>=3&&sq.owner<0?"（売れ残り値下げ中）":""}</td></tr>${rows}<tr><td>抵当</td><td>${sq.p/2}万</td></tr>${own}</table></div>`;
@@ -722,7 +752,7 @@ async function auction(sq){
 const SAVE_KEY="yukipoly_save_v6";
 function saveGame(){try{const d={v:6,MODE,el:Date.now()-startAt,turn,ORDER,lastHuman,
   P:P.map(p=>({...p,pers:p.pers?p.pers.name:null})),
-  SQ:SQ.map(s=>({o:s.owner,h:s.h,m:s.mort,u:s.unsold||0,p:s.p})),
+  SQ:SQ.map(s=>({o:s.owner,h:s.h,m:s.mort,u:s.unsold||0,p:s.p,st:s.star?1:0})),
   EV:EV?{k:EVENTS.indexOf(EV.ev),left:EV.left,side:EV.side,color:EV.color}:null,LOG:LOG.slice(0,30),at:Date.now()};
   localStorage.setItem(SAVE_KEY,JSON.stringify(d));}catch(e){}}
 function loadSave(){try{const s=localStorage.getItem(SAVE_KEY);return s?JSON.parse(s):null;}catch(e){return null;}}
@@ -730,7 +760,7 @@ function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
 function restoreGame(d){
   MODE=d.MODE;startAt=Date.now()-d.el;turn=d.turn;ORDER=d.ORDER;lastHuman=d.lastHuman||0;doubles=0;over=false;
   P=d.P.map(p=>({...p,pers:p.pers?PERS.find(x=>x&&x.name===p.pers):null}));
-  d.SQ.forEach((x,i)=>{const s=SQ[i];s.owner=x.o;s.h=x.h;s.mort=x.m;s.unsold=x.u;s.p=x.p;});
+  d.SQ.forEach((x,i)=>{const s=SQ[i];s.owner=x.o;s.h=x.h;s.mort=x.m;s.unsold=x.u;s.p=x.p;s.star=!!x.st;});
   EV=d.EV&&d.EV.k>=0?{ev:EVENTS[d.EV.k],left:d.EV.left,side:d.EV.side,color:d.EV.color}:null;
   LOG.length=0;(d.LOG||[]).forEach(l=>LOG.push(l));
 }
@@ -831,7 +861,7 @@ const pl=i=>LAND_W[i]/SUMW*5.7; // 1周で1人がそのマスに止まる回数�
 function horizon(){if(MODE==="time"){const left=Math.max(0,30*60*1000-(Date.now()-startAt))/60000;return Math.max(1.2,Math.min(5,left/3));}return 5;}
 function rentAt(s,h,owner){
   if(s.mort||owner<0)return 0;
-  if(s.t==="P"){if(h>0)return s.r[h];return hasMono(s.g,owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0];}
+  if(s.t==="P"){const st=s.star?1.5:1;if(h>0)return s.r[h]*st;return (hasMono(s.g,owner)?s.r[0]*(s.g==="brown"?3:2):s.r[0])*st;}
   if(s.t==="A")return [25,50,100,200][groupCount("air",owner)-1]||0;
   if(s.t==="U")return 7*(groupCount("util",owner)===2?10:4);
   return 0;}
@@ -1145,11 +1175,11 @@ function safeHTML(h){const t=document.createElement("template");t.innerHTML=Stri
   walk(t.content);return t.innerHTML;}
 function packState(){return {M:MODE,el:Date.now()-startAt,t:turn,O:ORDER,lh:lastHuman,
   P:P.map(p=>({...p,pers:p.pers?p.pers.name:null})),
-  S:SQ.map(s=>[s.owner,s.h,s.mort?1:0,s.unsold||0,s.p]),
+  S:SQ.map(s=>[s.owner,s.h,s.mort?1:0,s.unsold||0,s.p,s.star?1:0]),
   E:EV?[EVENTS.indexOf(EV.ev),EV.left,EV.side===undefined?-1:EV.side,EV.color||""]:null};}
 function applyState(d){MODE=d.M==="last"?"last":"time";startAt=Date.now()-(+d.el||0);turn=d.t|0;ORDER=d.O;lastHuman=d.lh||0;
   P=d.P.map((p,i)=>({...p,i,n:cleanName(p.n)||("P"+(i+1)),tok:String(p.tok||"✈️").slice(0,4),color:`var(--p${i})`,pers:p.pers?PERS.find(x=>x&&x.name===p.pers)||PERS[1]:null}));
-  d.S.forEach((x,i)=>{const s=SQ[i];if(!s||!x)return;s.owner=x[0];s.h=x[1];s.mort=!!x[2];s.unsold=x[3];s.p=x[4];});
+  d.S.forEach((x,i)=>{const s=SQ[i];if(!s||!x)return;s.owner=x[0];s.h=x[1];s.mort=!!x[2];s.unsold=x[3];s.p=x[4];s.star=!!x[5];});
   EV=d.E&&d.E[0]>=0&&EVENTS[d.E[0]]?{ev:EVENTS[d.E[0]],left:d.E[1],side:d.E[2]<0?undefined:d.E[2],color:d.E[3]||undefined}:null;}
 // --- だれがどこにいるか ---
 function peersNow(){try{return NET&&NET.r?NET.r.peers():[];}catch(e){return [];}}
